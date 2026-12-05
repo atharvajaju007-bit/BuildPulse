@@ -1,0 +1,155 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "BuildPulse baseline message (contract v1)",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "node_id",
+    "ts",
+    "fw",
+    "n_samples",
+    "stable",
+    "sensors"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "node_id": {
+      "type": "string",
+      "enum": [
+        "pillar1"
+      ]
+    },
+    "ts": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "fw": {
+      "type": "string"
+    },
+    "n_samples": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "stable": {
+      "type": "boolean"
+    },
+    "reject_reason": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "optional: why an unstable baseline was rejected"
+    },
+    "sensors": {
+      "type": "object",
+      "required": [
+        "rain",
+        "soil",
+        "water",
+        "mq2",
+        "temp_c"
+      ],
+      "properties": {
+        "rain": {
+          "type": "object",
+          "required": [
+            "median",
+            "mad"
+          ],
+          "properties": {
+            "median": {
+              "type": "number"
+            },
+            "mad": {
+              "type": "number",
+              "minimum": 0
+            }
+          }
+        },
+        "soil": {
+          "type": "object",
+          "required": [
+            "median",
+            "mad"
+          ],
+          "properties": {
+            "median": {
+              "type": "number"
+            },
+            "mad": {
+              "type": "number",
+              "minimum": 0
+            }
+          }
+        },
+        "water": {
+          "type": "object",
+          "required": [
+            "median",
+            "mad"
+          ],
+          "properties": {
+            "median": {
+              "type": "number"
+            },
+            "mad": {
+              "type": "number",
+              "minimum": 0
+            }
+          }
+        },
+        "mq2": {
+          "type": "object",
+          "required": [
+            "median",
+            "mad"
+          ],
+          "properties": {
+            "median": {
+              "type": "number"
+            },
+            "mad": {
+              "type": "number",
+              "minimum": 0
+            }
+          }
+        },
+        "temp_c": {
+          "type": "object",
+          "required": [
+            "median",
+            "mad"
+          ],
+          "properties": {
+            "median": {
+              "type": "number"
+            },
+            "mad": {
+              "type": "number",
+              "minimum": 0
+            }
+          }
+        }
+      },
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "median",
+          "mad"
+        ],
+        "properties": {
+          "median": {
+            "type": "number"
+          },
+          "mad": {
+            "type": "number",
+            "minimum": 0
+          }
+        }
+      }
+    }
+  },
+  "additionalProperties": true
+}

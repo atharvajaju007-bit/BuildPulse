@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "node_id": "pillar1",
+  "ts": 1796432300,
+  "fw": "0.1.0",
+  "n_samples": 60,
+  "stable": true,
+  "sensors": {
+    "rain": {
+      "median": 3100,
+      "mad": 6
+    },
+    "soil": {
+      "median": 2400,
+      "mad": 8
+    },
+    "water": {
+      "median": 0,
+      "mad": 0
+    },
+    "mq2": {
+      "median": 1500,
+      "mad": 12
+    },
+    "temp_c": {
+      "median": 28.4,
+      "mad": 0.2
+    }
+  }
+}

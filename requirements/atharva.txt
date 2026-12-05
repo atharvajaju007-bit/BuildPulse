@@ -1,0 +1,13 @@
+fastapi
+uvicorn[standard]
+paho-mqtt>=2.0
+pydantic
+pandas
+numpy
+scikit-learn
+joblib
+matplotlib
+pyyaml
+jsonschema
+pytest
+pyserial

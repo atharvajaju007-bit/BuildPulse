@@ -1,0 +1,43 @@
+{
+  "node_id": "pillar1",
+  "ts": 1796430000,
+  "age_s": 2003.4,
+  "stable": true,
+  "n_samples": 60,
+  "fw": "0.1.0",
+  "source": "esp32",
+  "sensors": {
+    "rain": {
+      "median": 3100,
+      "mad": 6
+    },
+    "soil": {
+      "median": 2400,
+      "mad": 8
+    },
+    "water": {
+      "median": 0,
+      "mad": 0
+    },
+    "mq2": {
+      "median": 1500,
+      "mad": 12
+    },
+    "temp_c": {
+      "median": 28.4,
+      "mad": 0.2
+    },
+    "tilt_x_deg": {
+      "median": 0.02,
+      "mad": 0.01
+    },
+    "tilt_y_deg": {
+      "median": -0.03,
+      "mad": 0.01
+    },
+    "vib_g": {
+      "median": 0.004,
+      "mad": 0.001
+    }
+  }
+}

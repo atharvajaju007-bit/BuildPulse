@@ -1,0 +1,73 @@
+{
+  "node_id": "pillar1",
+  "server_time": 1796432003.4,
+  "node_online": true,
+  "last_packet_age_s": 0.4,
+  "level": "Safe",
+  "risk_index": 1.48,
+  "confidence": 1.0,
+  "reason": null,
+  "foundation_risk": false,
+  "baseline": {
+    "ts": 1796430000,
+    "age_s": 2003.4,
+    "stable": true
+  },
+  "sensor_health": {
+    "rain": "ok",
+    "soil": "ok",
+    "water": "ok",
+    "mq2": "ok",
+    "dht": "ok",
+    "mpu": "ok",
+    "piezo": "ok",
+    "laser": "ok"
+  },
+  "packet": {
+    "schema_version": 1,
+    "node_id": "pillar1",
+    "seq": 1043,
+    "ts": 1796432003,
+    "uptime_ms": 2602500,
+    "rain_raw": 3100,
+    "soil_raw": 2400,
+    "water_raw": 0,
+    "mq2_raw": 1500,
+    "temp_c": 28.4,
+    "humidity": 55.2,
+    "tilt_x_deg": 0.02,
+    "tilt_y_deg": -0.03,
+    "vib_g": 0.004,
+    "piezo_peak": 120,
+    "piezo_bursts": 0,
+    "ok": {
+      "rain": true,
+      "soil": true,
+      "water": true,
+      "mq2": true,
+      "dht": true,
+      "mpu": true,
+      "piezo": true
+    },
+    "mode": "normal",
+    "local_alert": false,
+    "fw": "0.1.0",
+    "rssi_dbm": -58,
+    "free_heap": 182400,
+    "boot_count": 3
+  },
+  "vision": {
+    "dot_found": true,
+    "dx_mm": 0.3,
+    "dy_mm": -0.1,
+    "tilt_est_deg": 0.02,
+    "confidence": 0.97,
+    "age_s": 0.6
+  },
+  "ml": {
+    "anomaly_score": 0.06,
+    "level": "Safe",
+    "agrees": true,
+    "review": false
+  }
+}

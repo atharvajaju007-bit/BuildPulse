@@ -1,0 +1,10 @@
+{
+  "id": "c-101",
+  "sent": true,
+  "timeout": false,
+  "ack": {
+    "id": "c-101",
+    "ok": true,
+    "detail": "baseline started"
+  }
+}

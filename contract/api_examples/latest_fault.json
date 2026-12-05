@@ -1,0 +1,68 @@
+{
+  "node_id": "pillar1",
+  "server_time": 1796433000.5,
+  "node_online": true,
+  "last_packet_age_s": 0.3,
+  "level": "FAULT",
+  "risk_index": null,
+  "confidence": 0.68,
+  "reason": "Essential sensors not ok: rain, soil, gas, temperature",
+  "foundation_risk": false,
+  "baseline": {
+    "ts": 1796430000,
+    "age_s": 3000.5,
+    "stable": true
+  },
+  "sensor_health": {
+    "rain": "fault",
+    "soil": "fault",
+    "water": "ok",
+    "mq2": "stuck",
+    "dht": "fault",
+    "mpu": "ok",
+    "piezo": "ok",
+    "laser": "ok"
+  },
+  "packet": {
+    "schema_version": 1,
+    "node_id": "pillar1",
+    "seq": 1500,
+    "ts": 1796433000,
+    "uptime_ms": 3750000,
+    "rain_raw": null,
+    "soil_raw": null,
+    "water_raw": 0,
+    "mq2_raw": null,
+    "temp_c": null,
+    "humidity": null,
+    "tilt_x_deg": 0.02,
+    "tilt_y_deg": -0.03,
+    "vib_g": 0.004,
+    "piezo_peak": 120,
+    "piezo_bursts": 0,
+    "ok": {
+      "rain": false,
+      "soil": false,
+      "water": true,
+      "mq2": false,
+      "dht": false,
+      "mpu": true,
+      "piezo": true
+    },
+    "mode": "fault",
+    "local_alert": false,
+    "fw": "0.1.0",
+    "rssi_dbm": -58,
+    "free_heap": 182400,
+    "boot_count": 3
+  },
+  "vision": {
+    "dot_found": true,
+    "dx_mm": 0.2,
+    "dy_mm": 0.0,
+    "tilt_est_deg": 0.01,
+    "confidence": 0.96,
+    "age_s": 0.7
+  },
+  "ml": null
+}

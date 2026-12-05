@@ -1,0 +1,61 @@
+{
+  "node_id": "pillar1",
+  "server_time": 1796433542.7,
+  "node_online": false,
+  "last_packet_age_s": 42.7,
+  "level": "NO DATA",
+  "risk_index": null,
+  "confidence": 0.0,
+  "reason": "No packet for 43 s; node is offline",
+  "foundation_risk": false,
+  "baseline": {
+    "ts": 1796430000,
+    "age_s": 3542.7,
+    "stable": true
+  },
+  "sensor_health": {
+    "rain": "stale",
+    "soil": "stale",
+    "water": "stale",
+    "mq2": "stale",
+    "dht": "stale",
+    "mpu": "stale",
+    "piezo": "stale",
+    "laser": "stale"
+  },
+  "packet": {
+    "schema_version": 1,
+    "node_id": "pillar1",
+    "seq": 1700,
+    "ts": 1796433500,
+    "uptime_ms": 2602500,
+    "rain_raw": 3100,
+    "soil_raw": 2400,
+    "water_raw": 0,
+    "mq2_raw": 1500,
+    "temp_c": 28.4,
+    "humidity": 55.2,
+    "tilt_x_deg": 0.02,
+    "tilt_y_deg": -0.03,
+    "vib_g": 0.004,
+    "piezo_peak": 120,
+    "piezo_bursts": 0,
+    "ok": {
+      "rain": true,
+      "soil": true,
+      "water": true,
+      "mq2": true,
+      "dht": true,
+      "mpu": true,
+      "piezo": true
+    },
+    "mode": "normal",
+    "local_alert": false,
+    "fw": "0.1.0",
+    "rssi_dbm": -58,
+    "free_heap": 182400,
+    "boot_count": 3
+  },
+  "vision": null,
+  "ml": null
+}

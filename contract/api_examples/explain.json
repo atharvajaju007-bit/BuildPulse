@@ -1,0 +1,92 @@
+{
+  "node_id": "pillar1",
+  "ts": 1796432003,
+  "risk_index": 1.48,
+  "level": "Safe",
+  "confidence": 1.0,
+  "contributions": [
+    {
+      "sensor": "tilt",
+      "group": "structural",
+      "z": 0.1,
+      "score": 0.0,
+      "weight": 0.2,
+      "available": true,
+      "contribution": 0.0
+    },
+    {
+      "sensor": "vibration",
+      "group": "structural",
+      "z": 1.0,
+      "score": 0.02,
+      "weight": 0.2,
+      "available": true,
+      "contribution": 0.4
+    },
+    {
+      "sensor": "piezo",
+      "group": "structural",
+      "z": 0.0,
+      "score": 0.0,
+      "weight": 0.1,
+      "available": true,
+      "contribution": 0.0
+    },
+    {
+      "sensor": "laser",
+      "group": "structural",
+      "z": 0.2,
+      "score": 0.0,
+      "weight": 0.1,
+      "available": true,
+      "contribution": 0.0
+    },
+    {
+      "sensor": "rain",
+      "group": "environmental",
+      "z": 0.3,
+      "score": 0.0,
+      "weight": 0.1,
+      "available": true,
+      "contribution": 0.0
+    },
+    {
+      "sensor": "soil",
+      "group": "environmental",
+      "z": 0.9,
+      "score": 0.04,
+      "weight": 0.1,
+      "available": true,
+      "contribution": 0.4
+    },
+    {
+      "sensor": "water",
+      "group": "environmental",
+      "z": 0.0,
+      "score": 0.0,
+      "weight": 0.08,
+      "available": true,
+      "contribution": 0.0
+    },
+    {
+      "sensor": "gas",
+      "group": "environmental",
+      "z": 1.2,
+      "score": 0.06,
+      "weight": 0.08,
+      "available": true,
+      "contribution": 0.48
+    },
+    {
+      "sensor": "temperature",
+      "group": "environmental",
+      "z": 0.8,
+      "score": 0.05,
+      "weight": 0.04,
+      "available": true,
+      "contribution": 0.2
+    }
+  ],
+  "bonus_points": 0.0,
+  "rules_fired": []
+}

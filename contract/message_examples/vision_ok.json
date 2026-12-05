@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "node_id": "pillar1",
+  "ts": 1796432001,
+  "dot_found": true,
+  "dx_mm": 0.8,
+  "dy_mm": -0.2,
+  "confidence": 0.97,
+  "tilt_est_deg": 0.05
+}

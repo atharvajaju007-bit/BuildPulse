@@ -1,0 +1,8 @@
+ets Jun  8 2016 00:22:57
+[WiFi] connecting...
+{"schema_version":1,"node_id":"pillar1","seq":1042,"ts":1796432000,"uptime_ms":2600000,"rain_raw":3100,"soil_raw":2400,"water_raw":0,"mq2_raw":1500,"temp_c":28.4,"humidity":55.2,"tilt_x_deg":null,"tilt_y_deg":null,"vib_g":null,"piezo_peak":null,"piezo_bursts":null,"ok":{"rain":true,"soil":true,"water":true,"mq2":true,"dht":true,"mpu":false,"piezo":false},"mode":"normal","local_alert":false,"fw":"0.1.0"}
+[WiFi] connected
+{"schema_version":1,"node_id":"pillar1","seq":1043,"ts":1796432003,"uptime_ms":2602500,"rain_raw":3100,"soil_raw":2400,"water_raw":0,"mq2_raw":1500,"temp_c":28.4,"humidity":55.2,"tilt_x_deg":0.02,"tilt_y_deg":-0.03,"vib_g":0.004,"piezo_peak":120,"piezo_bursts":0,"ok":{"rain":true,"soil":true,"water":true,"mq2":true,"dht":true,"mpu":true,"piezo":true},"mode":"normal","local_alert":false,"fw":"0.1.0","rssi_dbm":-58,"free_heap":182400,"boot_count":3}
+garbage line {not json
+{"schema_version":1,"node_id":"pillar1","seq":1300,"ts":1796432650,"uptime_ms":3250000,"rain_raw":1200,"soil_raw":1700,"water_raw":0,"mq2_raw":1500,"temp_c":26.1,"humidity":82.5,"tilt_x_deg":null,"tilt_y_deg":null,"vib_g":null,"piezo_peak":null,"piezo_bursts":null,"ok":{"rain":true,"soil":true,"water":true,"mq2":true,"dht":true,"mpu":false,"piezo":false},"mode":"normal","local_alert":false,"fw":"0.1.0"}
+{"schema_version":1,"node_id":"pillar1","seq":1500,"ts":1796433000,"uptime_ms":3750000,"rain_raw":3100,"soil_raw":null,"water_raw":0,"mq2_raw":1500,"temp_c":28.4,"humidity":55.2,"tilt_x_deg":null,"tilt_y_deg":null,"vib_g":null,"piezo_peak":null,"piezo_bursts":null,"ok":{"rain":true,"soil":false,"water":true,"mq2":true,"dht":true,"mpu":false,"piezo":false},"mode":"fault","local_alert":false,"fw":"0.1.0"}

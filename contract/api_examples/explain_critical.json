@@ -1,0 +1,101 @@
+{
+  "node_id": "pillar1",
+  "ts": 1796435004,
+  "risk_index": 80.2,
+  "level": "Critical",
+  "confidence": 1.0,
+  "contributions": [
+    {
+      "sensor": "tilt",
+      "group": "structural",
+      "z": 8.1,
+      "score": 0.9,
+      "weight": 0.2,
+      "available": true,
+      "contribution": 18.0
+    },
+    {
+      "sensor": "vibration",
+      "group": "structural",
+      "z": 9.4,
+      "score": 0.9,
+      "weight": 0.2,
+      "available": true,
+      "contribution": 18.0
+    },
+    {
+      "sensor": "piezo",
+      "group": "structural",
+      "z": 6.0,
+      "score": 0.6,
+      "weight": 0.1,
+      "available": true,
+      "contribution": 6.0
+    },
+    {
+      "sensor": "laser",
+      "group": "structural",
+      "z": 7.5,
+      "score": 0.8,
+      "weight": 0.1,
+      "available": true,
+      "contribution": 8.0
+    },
+    {
+      "sensor": "rain",
+      "group": "environmental",
+      "z": 14.0,
+      "score": 1.0,
+      "weight": 0.1,
+      "available": true,
+      "contribution": 10.0
+    },
+    {
+      "sensor": "soil",
+      "group": "environmental",
+      "z": 9.0,
+      "score": 0.9,
+      "weight": 0.1,
+      "available": true,
+      "contribution": 9.0
+    },
+    {
+      "sensor": "water",
+      "group": "environmental",
+      "z": 0.0,
+      "score": 0.0,
+      "weight": 0.08,
+      "available": true,
+      "contribution": 0.0
+    },
+    {
+      "sensor": "gas",
+      "group": "environmental",
+      "z": 2.4,
+      "score": 0.1,
+      "weight": 0.08,
+      "available": true,
+      "contribution": 0.8
+    },
+    {
+      "sensor": "temperature",
+      "group": "environmental",
+      "z": 2.2,
+      "score": 0.1,
+      "weight": 0.04,
+      "available": true,
+      "contribution": 0.4
+    }
+  ],
+  "bonus_points": 10.0,
+  "rules_fired": [
+    {
+      "id": "rain_soil_tilt_correlation",
+      "description": "Rain was wet in the last R minutes, soil is saturating and tilt is trending: foundation risk"
+    },
+    {
+      "id": "vib_tilt_override",
+      "description": "Vibration spike together with a tilt change: Critical"
+    }
+  ]
+}

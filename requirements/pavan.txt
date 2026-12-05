@@ -1,0 +1,13 @@
+paho-mqtt>=2.0
+pyserial
+pandas
+numpy
+jsonschema
+pytest
+pyyaml
+python-dotenv
+requests
+streamlit
+matplotlib
+opencv-python
+# optional: twilio

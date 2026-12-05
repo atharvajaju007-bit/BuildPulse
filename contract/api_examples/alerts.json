@@ -1,0 +1,67 @@
+{
+  "alerts": [
+    {
+      "id": 3,
+      "ts": 1796435004.8,
+      "level": "Critical",
+      "title": "Critical: vibration with tilt change",
+      "details": "risk 80.2, foundation_risk true, tilt_x 1.8 deg, vib 0.35 g",
+      "channels": {
+        "telegram": {
+          "ok": true,
+          "detail": "sent in 0.8 s"
+        },
+        "email": {
+          "ok": true,
+          "detail": "sent in 2.1 s"
+        },
+        "sms": {
+          "ok": null,
+          "detail": "disabled"
+        }
+      }
+    },
+    {
+      "id": 2,
+      "ts": 1796434850.2,
+      "level": "High",
+      "title": "High: rain, soil and tilt rising together",
+      "details": "risk 58.2, soil saturating, tilt trending up",
+      "channels": {
+        "telegram": {
+          "ok": true,
+          "detail": "sent in 0.7 s"
+        },
+        "email": {
+          "ok": false,
+          "detail": "SMTP timeout"
+        },
+        "sms": {
+          "ok": null,
+          "detail": "disabled"
+        }
+      }
+    },
+    {
+      "id": 1,
+      "ts": 1796434400.0,
+      "level": "Moderate",
+      "title": "Moderate: rain detected",
+      "details": "risk 33.4, rain plate wet",
+      "channels": {
+        "telegram": {
+          "ok": true,
+          "detail": "sent in 0.9 s"
+        },
+        "email": {
+          "ok": true,
+          "detail": "sent in 1.9 s"
+        },
+        "sms": {
+          "ok": null,
+          "detail": "disabled"
+        }
+      }
+    }
+  ]
+}

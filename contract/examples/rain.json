@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "node_id": "pillar1",
+  "seq": 1300,
+  "ts": 1796432650,
+  "uptime_ms": 3250000,
+  "rain_raw": 1200,
+  "soil_raw": 1700,
+  "water_raw": 0,
+  "mq2_raw": 1500,
+  "temp_c": 26.1,
+  "humidity": 82.5,
+  "tilt_x_deg": null,
+  "tilt_y_deg": null,
+  "vib_g": null,
+  "piezo_peak": null,
+  "piezo_bursts": null,
+  "ok": {
+    "rain": true,
+    "soil": true,
+    "water": true,
+    "mq2": true,
+    "dht": true,
+    "mpu": false,
+    "piezo": false
+  },
+  "mode": "normal",
+  "local_alert": false,
+  "fw": "0.1.0"
+}

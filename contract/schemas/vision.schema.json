@@ -1,0 +1,93 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "BuildPulse vision message (contract v1)",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "node_id",
+    "ts",
+    "dot_found",
+    "dx_mm",
+    "dy_mm",
+    "confidence",
+    "tilt_est_deg"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "node_id": {
+      "type": "string",
+      "enum": [
+        "pillar1"
+      ]
+    },
+    "ts": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "dot_found": {
+      "type": "boolean"
+    },
+    "dx_mm": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "dy_mm": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "confidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "tilt_est_deg": {
+      "type": [
+        "number",
+        "null"
+      ]
+    }
+  },
+  "if": {
+    "properties": {
+      "dot_found": {
+        "const": false
+      }
+    },
+    "required": [
+      "dot_found"
+    ]
+  },
+  "then": {
+    "properties": {
+      "dx_mm": {
+        "type": "null"
+      },
+      "dy_mm": {
+        "type": "null"
+      },
+      "tilt_est_deg": {
+        "type": "null"
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "dx_mm": {
+        "type": "number"
+      },
+      "dy_mm": {
+        "type": "number"
+      },
+      "tilt_est_deg": {
+        "type": "number"
+      }
+    }
+  },
+  "additionalProperties": true
+}

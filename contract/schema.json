@@ -1,0 +1,211 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "BuildPulse telemetry packet (contract v1)",
+  "description": "Published by the ESP32 on buildpulse/pillar1/telemetry. Null value + ok:false means not fitted or failed.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "node_id",
+    "seq",
+    "ts",
+    "uptime_ms",
+    "rain_raw",
+    "soil_raw",
+    "water_raw",
+    "mq2_raw",
+    "temp_c",
+    "humidity",
+    "tilt_x_deg",
+    "tilt_y_deg",
+    "vib_g",
+    "piezo_peak",
+    "piezo_bursts",
+    "ok",
+    "mode",
+    "local_alert",
+    "fw"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "node_id": {
+      "type": "string",
+      "enum": [
+        "pillar1"
+      ]
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "ts": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "UTC epoch seconds, 0 until NTP sync"
+    },
+    "uptime_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "rain_raw": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 4095
+    },
+    "soil_raw": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 4095
+    },
+    "water_raw": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 4095
+    },
+    "mq2_raw": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 4095
+    },
+    "temp_c": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": -40,
+      "maximum": 80
+    },
+    "humidity": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 100
+    },
+    "tilt_x_deg": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": -90,
+      "maximum": 90
+    },
+    "tilt_y_deg": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": -90,
+      "maximum": 90
+    },
+    "vib_g": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 20
+    },
+    "piezo_peak": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 4095
+    },
+    "piezo_bursts": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "ok": {
+      "type": "object",
+      "required": [
+        "rain",
+        "soil",
+        "water",
+        "mq2",
+        "dht",
+        "mpu",
+        "piezo"
+      ],
+      "properties": {
+        "rain": {
+          "type": "boolean"
+        },
+        "soil": {
+          "type": "boolean"
+        },
+        "water": {
+          "type": "boolean"
+        },
+        "mq2": {
+          "type": "boolean"
+        },
+        "dht": {
+          "type": "boolean"
+        },
+        "mpu": {
+          "type": "boolean"
+        },
+        "piezo": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": {
+        "type": "boolean"
+      }
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "normal",
+        "earthquake",
+        "baseline",
+        "fault"
+      ]
+    },
+    "local_alert": {
+      "type": "boolean"
+    },
+    "fw": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+"
+    },
+    "buffered": {
+      "type": "boolean",
+      "description": "optional: true when re-sent from the offline buffer"
+    },
+    "rssi_dbm": {
+      "type": "integer",
+      "minimum": -120,
+      "maximum": 0
+    },
+    "free_heap": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "boot_count": {
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "additionalProperties": true
+}
