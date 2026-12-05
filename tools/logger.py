@@ -41,7 +41,7 @@ FIELDS_BEFORE_OK = (
 )
 
 # Default names for the 7 sensor health flags if a message omits "ok".
-DEFAULT_OK_KEYS = ("rain", "soil", "water", "mq2", "dht", "imu", "piezo")
+DEFAULT_OK_KEYS = ("rain", "soil", "water", "mq2", "dht", "mpu", "piezo")
 
 FIELDS_AFTER_OK = ("mode", "local_alert", "fw")
 LOGGER_FIELDS = ("label", "session_id", "recv_ts")
