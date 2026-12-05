@@ -53,6 +53,7 @@ scenarios:
   rain_to_tilt:
     description: "Normal for 2 min, then rain wets soil over ~5 min, then tilt ramps to ~3 deg."
     mode: "normal"
+    water_rises: false
     normal_end_s: 120.0
     rain_start_s: 120.0
     rain_ramp_s: 60.0
@@ -113,8 +114,9 @@ scenarios:
     fault_level: "FAULT"
 
   wifi_gap:
-    description: "Stops publishing for 30 seconds, then resumes with seq continuing."
+    description: "Stops publishing for 30 seconds (NO DATA after 10 s), then resumes with seq continuing."
     mode: "normal"
     gap_start_s: 5.0
     gap_duration_s: 30.0
+    stale_after_s: 10.0
     expected_level: "Safe"
