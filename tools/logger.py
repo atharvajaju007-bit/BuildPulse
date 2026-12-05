@@ -44,6 +44,8 @@ FIELDS_BEFORE_OK = (
 DEFAULT_OK_KEYS = ("rain", "soil", "water", "mq2", "dht", "mpu", "piezo")
 
 FIELDS_AFTER_OK = ("mode", "local_alert", "fw")
+# Optional fields from contract/schema.json (left blank if absent in a packet).
+OPTIONAL_FIELDS = ("buffered", "rssi_dbm", "free_heap", "boot_count")
 LOGGER_FIELDS = ("label", "session_id", "recv_ts")
 
 
@@ -84,6 +86,7 @@ class SessionLogger:
             list(FIELDS_BEFORE_OK)
             + ok_columns
             + list(FIELDS_AFTER_OK)
+            + list(OPTIONAL_FIELDS)
             + list(LOGGER_FIELDS)
         )
 
@@ -139,6 +142,8 @@ class SessionLogger:
                 row[field] = data.get(field)
             row.update(self._flatten_ok(data.get("ok")))
             for field in FIELDS_AFTER_OK:
+                row[field] = data.get(field)
+            for field in OPTIONAL_FIELDS:
                 row[field] = data.get(field)
 
             row["label"] = self.current_label
