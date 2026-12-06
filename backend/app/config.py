@@ -37,6 +37,41 @@ class SensorRange:
 
 
 @dataclass(frozen=True)
+class RiskSensorConfig:
+    """Scoring parameters for one risk contribution group (calibrated in H2)."""
+
+    group: str
+    weight: float
+    direction: int
+    min_spread: float
+    z_warn: float
+    z_crit: float
+
+
+@dataclass(frozen=True)
+class CorrelationConfig:
+    """Rain-soil-tilt foundation risk correlation rule thresholds."""
+
+    rain_window_min: float
+    rain_wet_z: float
+    soil_trend_min: float
+    tilt_trend_min: float
+    bonus_points: float
+    trend_window_s: int
+
+
+@dataclass(frozen=True)
+class RiskConfig:
+    """Risk engine cut-offs, correlation rule, and per-sensor scoring config."""
+
+    moderate_cutoff: float
+    high_cutoff: float
+    critical_cutoff: float
+    correlation: CorrelationConfig
+    sensors: dict[str, RiskSensorConfig]
+
+
+@dataclass(frozen=True)
 class AppConfig:
     """Top-level backend configuration loaded from server_config.yaml."""
 
@@ -58,6 +93,7 @@ class AppConfig:
     history_default_minutes: int
     history_max_minutes: int
     alerts_default_limit: int
+    risk: RiskConfig
 
 
 def _resolve_path(repo_root: Path, raw_path: str) -> Path:
@@ -70,7 +106,28 @@ def load_config(config_path: Path | None = None) -> AppConfig:
     repo_root = find_repo_root()
     cfg_file = config_path or (repo_root / "backend" / "server_config.yaml")
     raw: dict[str, Any] = yaml.safe_load(cfg_file.read_text(encoding="utf-8"))
-    m, t, a = raw["mqtt"], raw["timing"], raw["api"]
+    m, t, a, r = raw["mqtt"], raw["timing"], raw["api"], raw["risk"]
+    cutoffs, corr = r["level_cutoffs"], r["correlation"]
+    risk_cfg = RiskConfig(
+        moderate_cutoff=float(cutoffs["moderate"]),
+        high_cutoff=float(cutoffs["high"]),
+        critical_cutoff=float(cutoffs["critical"]),
+        correlation=CorrelationConfig(
+            rain_window_min=float(corr["rain_window_min"]),
+            rain_wet_z=float(corr["rain_wet_z"]),
+            soil_trend_min=float(corr["soil_trend_min"]),
+            tilt_trend_min=float(corr["tilt_trend_min"]),
+            bonus_points=float(corr["bonus_points"]),
+            trend_window_s=int(corr["trend_window_s"]),
+        ),
+        sensors={
+            name: RiskSensorConfig(
+                group=str(s["group"]), weight=float(s["weight"]), direction=int(s["direction"]),
+                min_spread=float(s["min_spread"]), z_warn=float(s["z_warn"]), z_crit=float(s["z_crit"]),
+            )
+            for name, s in r["sensors"].items()
+        },
+    )
     return AppConfig(
         repo_root=repo_root,
         node_id=str(raw["node_id"]),
@@ -102,4 +159,5 @@ def load_config(config_path: Path | None = None) -> AppConfig:
         history_default_minutes=int(a["history_default_minutes"]),
         history_max_minutes=int(a["history_max_minutes"]),
         alerts_default_limit=int(a["alerts_default_limit"]),
+        risk=risk_cfg,
     )

@@ -47,3 +47,18 @@ api:
   history_default_minutes: 30
   history_max_minutes: 1440
   alerts_default_limit: 50
+
+risk:
+  # Placeholder values: to be calibrated in H2
+  level_cutoffs: {moderate: 25.0, high: 50.0, critical: 75.0}
+  correlation: {rain_window_min: 10, rain_wet_z: 1.0, soil_trend_min: 10.0, tilt_trend_min: 0.05, bonus_points: 10.0, trend_window_s: 300}
+  sensors:
+    tilt: {group: structural, weight: 0.20, direction: 0, min_spread: 0.05, z_warn: 1.0, z_crit: 8.0}
+    vibration: {group: structural, weight: 0.20, direction: 1, min_spread: 0.01, z_warn: 1.5, z_crit: 10.0}
+    piezo: {group: structural, weight: 0.10, direction: 1, min_spread: 50.0, z_warn: 1.5, z_crit: 10.0}
+    laser: {group: structural, weight: 0.10, direction: 0, min_spread: 0.05, z_warn: 1.0, z_crit: 8.0}
+    rain: {group: environmental, weight: 0.10, direction: -1, min_spread: 50.0, z_warn: 1.0, z_crit: 14.0}
+    soil: {group: environmental, weight: 0.10, direction: -1, min_spread: 50.0, z_warn: 1.0, z_crit: 9.0}
+    water: {group: environmental, weight: 0.08, direction: 1, min_spread: 50.0, z_warn: 1.0, z_crit: 6.0}
+    gas: {group: environmental, weight: 0.08, direction: 1, min_spread: 25.0, z_warn: 1.0, z_crit: 8.0}
+    temperature: {group: environmental, weight: 0.04, direction: 0, min_spread: 0.5, z_warn: 1.5, z_crit: 8.0}
