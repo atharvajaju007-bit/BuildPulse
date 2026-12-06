@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import time
 from collections import deque
 from dataclasses import dataclass, replace
@@ -11,6 +12,7 @@ from .config import RiskConfig, RiskSensorConfig
 from .features import compute_features, compute_rolling_features
 
 LEVEL_ORDER: dict[str, int] = {"Safe": 0, "Moderate": 1, "High": 2, "Critical": 3}
+logger = logging.getLogger("buildpulse.risk")
 ESSENTIAL_HEALTH_KEY: dict[str, str] = {"gas": "mq2"}
 
 
@@ -419,7 +421,11 @@ class RiskPipeline:
             rows=list(self.recent_rows), ml_output=ml_output, clock=self._clock,
         )
         if ml_output is None and self.ml_advisor is not None:
-            result["ml"] = self.ml_advisor.advise(rolling, result["level"])
+            try:
+                result["ml"] = self.ml_advisor.advise(rolling, result["level"], baseline=baseline)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("ML advisor exception ignored (rules-only kept): %s", exc)
+                result["ml"] = None
         result["recv_ts"] = now
         self.latest_result = result
         self._last_recorded_level = result["level"]

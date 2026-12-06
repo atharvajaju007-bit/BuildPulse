@@ -3,9 +3,19 @@
 from __future__ import annotations
 
 import json
+import math
 import statistics
 import time
 from typing import Any, Callable, Mapping, Sequence
+
+
+def vibration_rms_without_gravity(samples_g: Sequence[float]) -> float | None:
+    """Compute RMS vibration after subtracting mean DC gravity component."""
+    clean = [float(x) for x in samples_g if x is not None and math.isfinite(float(x))]
+    if not clean:
+        return None
+    mean_g = sum(clean) / len(clean)
+    return math.sqrt(sum((x - mean_g) ** 2 for x in clean) / len(clean))
 
 # Maps telemetry numeric field -> (ok_json key, baseline sensors key)
 FIELD_SENSOR_MAP: dict[str, tuple[str, str]] = {

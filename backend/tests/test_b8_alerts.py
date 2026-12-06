@@ -1,4 +1,4 @@
-"""Tests for B8: alert hook on level changes only, off-thread execution, and DB storage."""
+"""Tests for B8: alert hook transitions, recovery, restart persistence, timeouts, and failures."""
 
 from __future__ import annotations
 
@@ -53,20 +53,17 @@ def test_critical_triggers_exactly_one_notify_and_flapping_does_not_spam(tmp_pat
 
     with TestClient(app) as client:
         pipe = app.state.mqtt_client.risk_pipeline
-        # Flapping around cut-off 25 stays Safe -> 0 notify calls
         mod_pkt = _packet(tilt_x_deg=0.25, vib_g=0.05, rain_raw=2600, soil_raw=2150)
         for pkt in (_packet(), mod_pkt, mod_pkt, _packet(), mod_pkt, mod_pkt):
             pipe.on_live_telemetry(pkt, ALL_OK, base)
         hook.flush()
         assert len(calls) == 0
 
-        # 3+ packets into Critical -> exactly ONE notify call
         crit_pkt = _packet(vib_g=0.35, tilt_x_deg=0.8)
         for _ in range(5):
             pipe.on_live_telemetry(crit_pkt, ALL_OK, base)
         hook.flush()
-        assert len(calls) == 1
-        assert calls[0][0] == "Critical"
+        assert len(calls) == 1 and calls[0][0] == "Critical"
 
         assert app.state.storage.flush() is True
         alerts = client.get("/api/alerts?limit=10").json()["alerts"]
@@ -74,29 +71,82 @@ def test_critical_triggers_exactly_one_notify_and_flapping_does_not_spam(tmp_pat
         hook.close()
 
 
-def test_slow_or_failing_notify_never_blocks_or_crashes_pipeline(tmp_path) -> None:
+def test_severity_increase_downgrade_recovery_and_restart_dedup(tmp_path) -> None:
+    storage = StorageManager(tmp_path / "b8_trans.db")
+    storage.start()
+    calls: list[tuple[str, str]] = []
+
+    def _notify(level: str, title: str, details: str) -> dict:
+        calls.append((level, title))
+        return {"telegram": {"ok": True, "detail": "ok"}}
+
+    try:
+        hook1 = AlertHook(storage, notify_fn=_notify, clock=lambda: 1000.0)
+        assert hook1.status_report()["mode"] == "enabled"
+
+        hook1.on_risk_result({"level": "Safe", "risk_index": 2.0})
+        hook1.on_risk_result({"level": "High", "risk_index": 60.0, "rules_fired": []})
+        hook1.on_risk_result({"level": "Critical", "risk_index": 85.0, "rules_fired": []})
+        hook1.on_risk_result({"level": "High", "risk_index": 55.0, "rules_fired": []})
+        hook1.on_risk_result({"level": "Safe", "risk_index": 5.0, "rules_fired": []})
+        hook1.flush()
+        assert [c[0] for c in calls] == ["High", "Critical", "High", "Safe"]
+        assert "Downgraded" in calls[2][1] and "Recovered" in calls[3][1]
+        hook1.close()
+
+        # Put Critical in DB, restart AlertHook -> repeated Critical must be suppressed
+        hook2 = AlertHook(storage, notify_fn=_notify, clock=lambda: 2000.0)
+        hook2.on_risk_result({"level": "Critical", "risk_index": 85.0, "rules_fired": []})
+        assert storage.flush() is True
+        hook2.flush()
+        hook2.close()
+
+        calls.clear()
+        hook3 = AlertHook(storage, notify_fn=_notify, clock=lambda: 3000.0)
+        hook3.on_risk_result({"level": "Critical", "risk_index": 86.0, "rules_fired": []})
+        hook3.flush()
+        assert calls == []  # restored Critical state suppresses duplicate after restart
+        hook3.close()
+    finally:
+        storage.stop()
+
+
+def test_provider_timeout_and_exception_do_not_block_or_stall_shutdown(tmp_path) -> None:
     cfg = replace(load_config(), db_path=tmp_path / "b8_err.db")
     base = _baseline(cfg)
     storage = StorageManager(cfg.db_path)
     storage.start()
     gate = threading.Event()
     try:
-        def _failing_slow_notify(level: str, title: str, details: str) -> dict:
+        def _timeout_notify(level: str, title: str, details: str) -> dict:
             gate.wait(timeout=2.0)
-            raise RuntimeError("SMTP down")
+            return {"telegram": {"ok": True, "detail": "late"}}
 
-        hook = AlertHook(storage, notify_fn=_failing_slow_notify, clock=lambda: 6000.0)
+        hook = AlertHook(storage, notify_fn=_timeout_notify, clock=lambda: 6000.0, provider_timeout_s=0.05, shutdown_wait_s=0.1)
         pipe = RiskPipeline(storage, "pillar1", cfg.risk, on_result=hook.on_risk_result)
-        # Must return immediately even though gate is not set yet
         res = pipe.on_live_telemetry(_packet(vib_g=0.35, tilt_x_deg=0.8), ALL_OK, base)
         assert res["level"] == "Critical"
-        gate.set()
         hook.flush()
+        assert hook.status_report()["mode"] == "failing"
         assert storage.flush() is True
         rows = storage.query("SELECT level, channels_json FROM alerts")
-        assert len(rows) == 1 and json.loads(rows[0]["channels_json"])["telegram"]["ok"] is False
+        assert len(rows) == 1 and "timeout" in json.loads(rows[0]["channels_json"])["telegram"]["detail"]
         hook.close()
+
+        def _boom_notify(level: str, title: str, details: str) -> dict:
+            raise RuntimeError("SMTP down")
+
+        hook_err = AlertHook(storage, notify_fn=_boom_notify, clock=lambda: 7000.0)
+        hook_err.on_risk_result({"level": "High", "risk_index": 60.0, "rules_fired": []})
+        hook_err.flush()
+        assert hook_err.status_report()["mode"] == "failing"
+        hook_err.close()
+
+        disabled_hook = AlertHook(storage, enabled=False)
+        assert disabled_hook.status_report()["mode"] == "disabled"
+        disabled_hook.close()
     finally:
+        gate.set()
         storage.stop()
 
 

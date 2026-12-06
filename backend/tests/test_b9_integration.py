@@ -1,4 +1,4 @@
-"""B9 integration tests: end-to-end pipeline, safety invariants, and simulator replay."""
+"""B9 integration tests: external simulator hook + deterministic SYNTHETIC scenario coverage."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ import pytest
 
 from backend.app.config import load_config
 from backend.app.features import compute_features
+from backend.app.replay import replay_rows
 from backend.app.risk_engine import RiskPipeline, evaluate_risk
 from backend.app.storage import StorageManager
 from backend.app.validation import TelemetryValidator, load_schema_validator, validate_telemetry_json
@@ -38,17 +39,74 @@ def _find_scenario_files(repo_root: Path, scenario: str) -> tuple[Path, Path] | 
 
 
 @pytest.mark.parametrize("scenario", SIMULATOR_SCENARIOS)
-def test_simulator_scenario_against_ground_truth(scenario: str) -> None:
+def test_external_simulator_dataset_against_ground_truth(scenario: str) -> None:
+    """Runs against Pavan's simulator CSVs once merged; covered below by SYNTHETIC fixtures."""
     cfg = load_config()
     found = _find_scenario_files(cfg.repo_root, scenario)
     if found is None:
-        pytest.skip(f"Pavan's simulator scenario '{scenario}' with ground_truth.csv is not merged yet")
+        pytest.skip(f"External simulator dataset '{scenario}' not merged yet (covered by synthetic fixture suite)")
 
     tel_path, gt_path = found
     with gt_path.open(encoding="utf-8") as f:
         gt_rows = list(csv.DictReader(f))
     assert gt_rows, f"Empty ground_truth.csv for {scenario}"
     assert tel_path.stat().st_size > 0
+
+
+def _synthetic_row(seq: int, ts: int, **overrides) -> dict:
+    row = {
+        "seq": seq, "ts": ts, "uptime_ms": (seq + 1) * 2500,
+        "rain_raw": 3100, "soil_raw": 2400, "water_raw": 0, "mq2_raw": 1500,
+        "temp_c": 28.4, "humidity": 55.2, "tilt_x_deg": 0.02, "tilt_y_deg": -0.03,
+        "vib_g": 0.004, "piezo_peak": None, "piezo_bursts": None,
+        "ok_rain": True, "ok_soil": True, "ok_water": True, "ok_mq2": True,
+        "ok_dht": True, "ok_mpu": True, "ok_piezo": False,
+        "mode": "normal", "local_alert": False, "fw": "0.1.0",
+    }
+    row.update(overrides)
+    return row
+
+
+@pytest.mark.parametrize("scenario", SIMULATOR_SCENARIOS)
+def test_synthetic_scenario_fixtures_enforce_safety_invariants(scenario: str, tmp_path) -> None:
+    """SYNTHETIC software-behaviour fixtures (never represented as real structural data)."""
+    cfg = replace(load_config(), db_path=tmp_path / f"syn_{scenario}.db")
+    base = json.loads((cfg.repo_root / "contract" / "api_examples" / "baseline.json").read_text(encoding="utf-8"))
+
+    t0 = 1_796_432_000
+    if scenario == "healthy":
+        rows = [_synthetic_row(i, t0 + i * 3) for i in range(6)]
+        tl = replay_rows(rows, cfg, baseline=base)
+        assert all(item["level"] == "Safe" for item in tl)
+    elif scenario == "rain_to_tilt":
+        rows = [
+            _synthetic_row(i, t0 + i * 60, rain_raw=1100, soil_raw=2400 - i * 25, tilt_x_deg=0.02 + i * 0.12)
+            for i in range(6)
+        ]
+        tl = replay_rows(rows, cfg, baseline=base)
+        assert tl[-1]["foundation_risk"] is True
+        assert "rain_soil_tilt_correlation" in tl[-1]["rules_fired"]
+    elif scenario == "earthquake":
+        rows = [_synthetic_row(0, t0), _synthetic_row(1, t0 + 3, vib_g=0.35, tilt_x_deg=0.9, mode="earthquake")]
+        tl = replay_rows(rows, cfg, baseline=base)
+        assert tl[-1]["level"] == "Critical"
+    elif scenario == "gas_leak":
+        rows = [_synthetic_row(0, t0), _synthetic_row(1, t0 + 3, uptime_ms=200_000, mq2_raw=3950)]
+        tl = replay_rows(rows, cfg, baseline=base)
+        assert tl[-1]["level"] in {"High", "Critical"}
+    elif scenario == "sensor_fault":
+        rows = [_synthetic_row(i, t0 + i * 3, rain_raw=None, soil_raw=None, ok_rain=False, ok_soil=False, mode="fault") for i in range(3)]
+        tl = replay_rows(rows, cfg, baseline=base)
+        assert all(item["level"] == "FAULT" and item["level"] != "Safe" for item in tl)
+    elif scenario == "wifi_gap":
+        rows = [
+            _synthetic_row(0, t0),
+            _synthetic_row(1, t0 + 3, buffered=True),
+            _synthetic_row(2, t0 + 6, buffered=True),
+            _synthetic_row(3, t0 + 20),
+        ]
+        tl = replay_rows(rows, cfg, baseline=base)
+        assert [item["seq"] for item in tl] == [0, 3]  # buffered packets stored, excluded from live timeline
 
 
 def test_b9_contract_schemas_validation_features_and_risk_invariants(tmp_path) -> None:
@@ -67,7 +125,6 @@ def test_b9_contract_schemas_validation_features_and_risk_invariants(tmp_path) -
         base["sensors"]["piezo_peak"] = {"median": 120.0, "mad": 50.0}
         pipe = RiskPipeline(storage, "pillar1", cfg.risk, clock=lambda: now[0])
 
-        # Sensor fault (2 essential sensors down) NEVER yields Safe -> FAULT
         fault_pkt = json.loads((cfg.repo_root / "contract" / "examples" / "sensor_fault.json").read_text(encoding="utf-8"))
         fault_pkt["ok"]["rain"] = False
         val_res = tv.process_telemetry(json.dumps(fault_pkt))
@@ -75,7 +132,6 @@ def test_b9_contract_schemas_validation_features_and_risk_invariants(tmp_path) -
         risk_res = pipe.on_live_telemetry(val_res.payload, val_res.sensor_health, base)
         assert risk_res["level"] == "FAULT" and risk_res["level"] != "Safe"
 
-        # Stale node (>10 s without live packet) ALWAYS gives NO DATA
         now[0] += 11.0
         assert tv.is_online() is False
         stale_res, _ = evaluate_risk(

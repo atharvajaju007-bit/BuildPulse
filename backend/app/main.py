@@ -33,12 +33,25 @@ def create_app(
     """Create and configure the FastAPI application instance."""
     cfg = config or load_config()
     storage = StorageManager(cfg.db_path)
-    alert_hook = AlertHook(storage, clock=clock)
+    alert_hook = AlertHook(
+        storage,
+        clock=clock,
+        provider_timeout_s=cfg.alerts.provider_timeout_s,
+        shutdown_wait_s=cfg.alerts.shutdown_wait_s,
+        notify_on_recovery=cfg.alerts.notify_on_recovery,
+    )
     mqtt_client = BuildPulseMqttClient(cfg, clock=clock, storage=storage)
     if mqtt_client.risk_pipeline is not None:
         mqtt_client.risk_pipeline.on_result = alert_hook.on_risk_result
         mqtt_client.risk_pipeline.feature_windows_s = cfg.feature_windows_s
-        mqtt_client.risk_pipeline.ml_advisor = MlAdvisor(cfg.ml_models_dir)
+        mqtt_client.risk_pipeline.ml_advisor = MlAdvisor(
+            cfg.ml_models_dir,
+            enabled=cfg.ml.enabled,
+            expected_windows_s=cfg.feature_windows_s,
+            expected_schema_version=cfg.ml.feature_schema_version,
+            enforce_baseline_match=cfg.ml.enforce_baseline_match,
+            use_laser_features=cfg.ml.use_laser_features,
+        )
 
     def _on_command_ack(cmd_payload: dict[str, Any], ack: dict[str, Any]) -> None:
         if cmd_payload.get("cmd") == "laser" and ack.get("ok") is True and mqtt_client.risk_pipeline is not None:

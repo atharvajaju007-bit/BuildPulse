@@ -114,6 +114,26 @@ class CommandConfig:
 
 
 @dataclass(frozen=True)
+class MlConfig:
+    """Advisory ML loading and schema compatibility settings."""
+
+    enabled: bool
+    models_dir: Path
+    feature_schema_version: int
+    enforce_baseline_match: bool
+    use_laser_features: bool
+
+
+@dataclass(frozen=True)
+class AlertsConfig:
+    """Alert dispatch timeout, shutdown, and recovery settings."""
+
+    provider_timeout_s: float
+    shutdown_wait_s: float
+    notify_on_recovery: bool
+
+
+@dataclass(frozen=True)
 class AppConfig:
     """Top-level backend configuration loaded from server_config.yaml."""
 
@@ -130,6 +150,8 @@ class AppConfig:
     stuck_window_packets: int
     feature_windows_s: tuple[int, ...]
     ml_models_dir: Path
+    ml: MlConfig
+    alerts: AlertsConfig
     expected_sensors: dict[str, bool]
     sensor_ranges: dict[str, SensorRange]
     stub_mode: bool
@@ -154,6 +176,21 @@ def load_config(config_path: Path | None = None) -> AppConfig:
     raw: dict[str, Any] = yaml.safe_load(cfg_file.read_text(encoding="utf-8"))
     m, t, a, r, c = raw["mqtt"], raw["timing"], raw["api"], raw["risk"], raw["commands"]
     v = raw["validation"]
+    ml_raw = raw.get("ml", {})
+    al_raw = raw.get("alerts", {})
+    ml_models_dir = _resolve_path(repo_root, str(ml_raw.get("models_dir", "ml/models")))
+    ml_cfg = MlConfig(
+        enabled=bool(ml_raw.get("enabled", True)),
+        models_dir=ml_models_dir,
+        feature_schema_version=int(ml_raw.get("feature_schema_version", 2)),
+        enforce_baseline_match=bool(ml_raw.get("enforce_baseline_match", True)),
+        use_laser_features=bool(ml_raw.get("use_laser_features", False)),
+    )
+    alerts_cfg = AlertsConfig(
+        provider_timeout_s=float(al_raw.get("provider_timeout_s", 3.0)),
+        shutdown_wait_s=float(al_raw.get("shutdown_wait_s", 1.0)),
+        notify_on_recovery=bool(al_raw.get("notify_on_recovery", True)),
+    )
     cmd_cfg = CommandConfig(
         ack_timeout_s=float(c["ack_timeout_s"]),
         max_retries=int(c["max_retries"]),
@@ -224,7 +261,9 @@ def load_config(config_path: Path | None = None) -> AppConfig:
         stale_check_interval_s=float(t.get("stale_check_interval_s", 1.0)),
         stuck_window_packets=int(t["stuck_window_packets"]),
         feature_windows_s=tuple(int(w) for w in raw.get("features", {}).get("windows_s", (30, 300, 1800))),
-        ml_models_dir=_resolve_path(repo_root, str(raw.get("ml", {}).get("models_dir", "ml/models"))),
+        ml_models_dir=ml_models_dir,
+        ml=ml_cfg,
+        alerts=alerts_cfg,
         expected_sensors={k: bool(v) for k, v in raw["expected_sensors"].items()},
         sensor_ranges={
             k: SensorRange(float(b["min"]), float(b["max"]))
