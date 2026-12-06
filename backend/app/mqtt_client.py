@@ -9,7 +9,9 @@ from typing import Any, Callable
 
 import paho.mqtt.client as mqtt
 
+from .baselines import get_active_baseline
 from .config import AppConfig
+from .risk_engine import RiskPipeline
 from .storage import StorageManager
 from .validation import TelemetryValidator
 
@@ -38,6 +40,11 @@ class BuildPulseMqttClient:
         self._clock = clock
         self.storage = storage
         self.validator = TelemetryValidator(config, clock=clock)
+        self.risk_pipeline = (
+            RiskPipeline(storage, config.node_id, config.risk, clock=clock)
+            if storage is not None
+            else None
+        )
         self._lock = threading.Lock()
         self._connected = False
         self._packets_received = 0
@@ -142,12 +149,21 @@ class BuildPulseMqttClient:
             if self.storage is not None:
                 if result.accepted and result.payload is not None:
                     self.storage.enqueue_telemetry(result.payload, recv_ts=now, raw_json=payload_text)
+                    if self.risk_pipeline is not None and not result.buffered:
+                        baseline = get_active_baseline(self.storage, self.config.node_id, clock=self._clock)
+                        health = dict(result.sensor_health)
+                        if self.risk_pipeline.latest_vision is not None:
+                            health["laser"] = "ok"
+                        self.risk_pipeline.on_live_telemetry(
+                            result.payload, health, baseline,
+                            node_online=self.validator.is_online(), last_live_age_s=0.0,
+                        )
                 else:
                     self.storage.enqueue_rejected(now, topic, result.reason or "rejected", payload_text)
             return (not result.accepted), (result.accepted and not result.buffered)
 
         handlers = {
-            self.vision_topic: (self.validator.validate_vision, lambda pkt: self.storage.enqueue_vision(pkt, recv_ts=now)),
+            self.vision_topic: (self.validator.validate_vision, self._store_vision),
             self.baseline_topic: (self.validator.validate_baseline, lambda pkt: self.storage.enqueue_baseline(pkt, data_json=payload_text)),
         }
         if topic not in handlers:
@@ -160,3 +176,9 @@ class BuildPulseMqttClient:
             else:
                 self.storage.enqueue_rejected(now, topic, err or "rejected", payload_text)
         return (pkt is None), False
+
+    def _store_vision(self, pkt: dict[str, Any]) -> None:
+        if self.storage is not None:
+            self.storage.enqueue_vision(pkt, recv_ts=self._clock())
+        if self.risk_pipeline is not None:
+            self.risk_pipeline.latest_vision = pkt

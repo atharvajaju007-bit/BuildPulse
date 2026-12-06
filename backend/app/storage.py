@@ -66,6 +66,12 @@ INSERT INTO rejected (recv_ts, topic, reason, payload)
 VALUES (?, ?, ?, ?)
 """
 
+_RISK_EVENT_SQL = """
+INSERT INTO risk_events (
+ recv_ts, risk_index, level, confidence, contributions_json, rules_fired_json, ml_json
+) VALUES (?, ?, ?, ?, ?, ?, ?)
+"""
+
 
 class StorageManager:
     """Single-writer-thread SQLite storage manager using WAL mode."""
@@ -161,6 +167,28 @@ class StorageManager:
     def enqueue_rejected(self, recv_ts: float, topic: str, reason: str, payload: str) -> None:
         """Queue a rejected payload row."""
         self._queue.put((_REJECTED_SQL, (float(recv_ts), topic, reason, payload)))
+
+    def enqueue_risk_event(
+        self,
+        recv_ts: float,
+        risk_index: float | None,
+        level: str,
+        confidence: float,
+        contributions: list[dict[str, Any]],
+        rules_fired: list[dict[str, str]],
+        ml_output: dict[str, Any] | None = None,
+    ) -> None:
+        """Queue an explainable risk evaluation row into risk_events."""
+        params = (
+            float(recv_ts),
+            risk_index,
+            level,
+            float(confidence),
+            json.dumps(contributions, separators=(",", ":")),
+            json.dumps(rules_fired, separators=(",", ":")),
+            json.dumps(ml_output, separators=(",", ":")) if ml_output is not None else None,
+        )
+        self._queue.put((_RISK_EVENT_SQL, params))
 
     def query(self, sql: str, params: tuple[Any, ...] = ()) -> list[sqlite3.Row]:
         """Execute a read query on a short-lived WAL connection."""
