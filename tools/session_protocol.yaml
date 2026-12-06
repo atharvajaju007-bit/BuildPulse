@@ -1,0 +1,168 @@
+# BuildPulse FF-180 Guided Session Recording Protocol
+# Durations are in seconds. Defaults: stimulus 60 s, recovery up to 180 s.
+
+defaults:
+  pre_wait_s: 5
+  stimulus_s: 60
+  recovery_max_s: 180
+  settle_window_s: 20
+  settle_hold_s: 20
+  settle_mad_k: 3.0
+
+steps:
+  - name: healthy
+    label: healthy
+    instruction: "Healthy baseline soak (30+ continuous minutes). Do NOT touch the rig."
+    sensors: [rain, soil, water, mq2, dht, mpu, piezo]
+    stimulus_s: 1800
+    recovery_max_s: 0
+
+  - name: rain_dry
+    label: rain_dry
+    instruction: "Keep the rain sensor completely dry."
+    sensors: [rain]
+    stimulus_s: 60
+    recovery_max_s: 0
+
+  - name: rain_wet
+    label: rain_wet
+    instruction: "Spray the rain plate lightly with water, then remove moisture during recovery."
+    sensors: [rain]
+    stimulus_s: 60
+    recovery_max_s: 180
+    watch_columns: [rain_raw]
+
+  - name: soil_air
+    label: soil_air
+    instruction: "Hold the soil moisture probe in open air."
+    sensors: [soil]
+    stimulus_s: 60
+    recovery_max_s: 0
+
+  - name: soil_dry
+    label: soil_dry
+    instruction: "Place the soil probe into dry soil."
+    sensors: [soil]
+    stimulus_s: 60
+    recovery_max_s: 180
+    watch_columns: [soil_raw]
+
+  - name: soil_moist
+    label: soil_moist
+    instruction: "Place the soil probe into damp/moist soil."
+    sensors: [soil]
+    stimulus_s: 60
+    recovery_max_s: 180
+    watch_columns: [soil_raw]
+
+  - name: water_0
+    label: water_0
+    instruction: "Water sensor dry (0 mm depth). Record exact depth in session sheet."
+    sensors: [water]
+    stimulus_s: 60
+    recovery_max_s: 0
+
+  - name: water_low
+    label: water_low
+    instruction: "Submerge water sensor tip to low depth mark. Note mm depth in session sheet."
+    sensors: [water]
+    stimulus_s: 60
+    recovery_max_s: 180
+    watch_columns: [water_raw]
+
+  - name: water_high
+    label: water_high
+    instruction: "Submerge water sensor to high depth mark (keep electronics dry). Note mm depth in session sheet."
+    sensors: [water]
+    stimulus_s: 60
+    recovery_max_s: 180
+    watch_columns: [water_raw]
+
+  - name: wifi_off
+    label: wifi_off
+    instruction: "Turn mobile hotspot OFF for 60 s, then turn hotspot back ON for recovery."
+    sensors: [rain, soil, water, dht]
+    stimulus_s: 60
+    recovery_max_s: 180
+
+  - name: load_switch
+    label: load_switch
+    instruction: "Plug/activate buzzer or laser load for 60 s, then unplug/deactivate."
+    sensors: [rain, soil, water, mq2, dht]
+    stimulus_s: 60
+    recovery_max_s: 180
+
+  - name: gas_clean
+    label: gas_clean
+    instruction: "Keep MQ-2 in clean ambient air (no gas source)."
+    sensors: [mq2]
+    requires_ok: [mq2]
+    safety_confirm: gas
+    stimulus_s: 60
+    recovery_max_s: 0
+
+  - name: gas_test
+    label: gas_test
+    instruction: "Hold an UNLIT lighter briefly near MQ-2 in a well-ventilated area (NO flame or spark)."
+    sensors: [mq2]
+    requires_ok: [mq2]
+    safety_confirm: gas
+    stimulus_s: 60
+    recovery_max_s: 180
+    watch_columns: [mq2_raw]
+
+  - name: tilt_0p5
+    label: tilt_0p5
+    instruction: "Tilt rig to 0.5 deg using wedge and verify with inclinometer."
+    sensors: [mpu]
+    requires_ok: [mpu]
+    stimulus_s: 60
+    recovery_max_s: 180
+    watch_columns: [tilt_x_deg, tilt_y_deg]
+
+  - name: tilt_1
+    label: tilt_1
+    instruction: "Tilt rig to 1.0 deg using wedge and verify with inclinometer."
+    sensors: [mpu]
+    requires_ok: [mpu]
+    stimulus_s: 60
+    recovery_max_s: 180
+    watch_columns: [tilt_x_deg, tilt_y_deg]
+
+  - name: tilt_2
+    label: tilt_2
+    instruction: "Tilt rig to 2.0 deg using wedge and verify with inclinometer."
+    sensors: [mpu]
+    requires_ok: [mpu]
+    stimulus_s: 60
+    recovery_max_s: 180
+    watch_columns: [tilt_x_deg, tilt_y_deg]
+
+  - name: tilt_5
+    label: tilt_5
+    instruction: "Tilt rig to 5.0 deg using wedge and verify with inclinometer."
+    sensors: [mpu]
+    requires_ok: [mpu]
+    stimulus_s: 60
+    recovery_max_s: 180
+    watch_columns: [tilt_x_deg, tilt_y_deg]
+
+  - name: tap_test
+    label: tap_test
+    instruction: "Tap the structure/piezo rhythmically for the stimulus window."
+    sensors: [mpu, piezo]
+    requires_ok: [mpu]
+    safety_confirm: piezo
+    stimulus_s: 60
+    recovery_max_s: 180
+    watch_columns: [vib_g, piezo_peak]
+
+  - name: shake
+    label: shake
+    instruction: "Shake the rig steadily for the stimulus window."
+    sensors: [mpu, piezo]
+    requires_ok: [mpu]
+    safety_confirm: piezo
+    stimulus_s: 60
+    recovery_max_s: 180
+    watch_columns: [vib_g]
