@@ -8,4 +8,3 @@ One line each, newest at the bottom.
 - 2026-12-05: `cmd` and `ack` are never retained, so a reconnecting ESP32 cannot replay an old command.
 - 2026-12-06: Added `httpx2` to `requirements/parth.txt` for FastAPI/Starlette `TestClient`, and added `GET /health` plus `api.stub_mode` in `backend/server_config.yaml` so the dashboard can integrate before B7.
 - 2026-12-06: AlertHook dispatches `alerts.notify` off-thread only on committed level transitions and persists failures to `alerts` so packet processing never blocks.
-- 2026-12-06: `tools/import_csv.py` enforces strict types, 7 `ok_*` flags, non-blank `session_id`, and `unlabeled`/`transition`/`buffered` exclusion from `labels` in bounded-memory streaming passes via `StorageManager.run_transaction` (with cancel/unknown timeout outcomes).
