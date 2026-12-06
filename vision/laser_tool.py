@@ -11,6 +11,7 @@ IMPORTANT SETUP RULES FOR REAL ACCURACY:
 import argparse
 import json
 import math
+import sys
 import time
 from pathlib import Path
 
@@ -22,6 +23,11 @@ import yaml
 
 DEFAULT_CONFIG_PATH = Path(__file__).with_name("vision_config.yaml")
 
+# Placeholder defaults committed in vision_config.yaml before real calibration.
+PLACEHOLDER_MM_PER_PX = 0.1
+PLACEHOLDER_REF_X0 = 320.0
+PLACEHOLDER_REF_Y0 = 240.0
+
 
 def load_config(config_path: Path) -> dict:
     """Load camera, HSV colour, calibration, and MQTT settings from YAML."""
@@ -29,11 +35,38 @@ def load_config(config_path: Path) -> dict:
         return yaml.safe_load(handle)
 
 
+def warn_if_uncalibrated(cfg: dict) -> None:
+    """Print a startup warning when vision_config.yaml still uses placeholders."""
+    is_calibrated = bool(cfg.get("calibrated", False))
+    mm_per_px = float(cfg.get("mm_per_px", PLACEHOLDER_MM_PER_PX))
+    ref_x0 = float(cfg.get("reference_x0", PLACEHOLDER_REF_X0))
+    ref_y0 = float(cfg.get("reference_y0", PLACEHOLDER_REF_Y0))
+
+    reasons = []
+    if not is_calibrated:
+        reasons.append("calibrated is false")
+    if math.isclose(mm_per_px, PLACEHOLDER_MM_PER_PX, rel_tol=0.0, abs_tol=1e-9):
+        reasons.append("mm_per_px is still the placeholder default")
+    if math.isclose(ref_x0, PLACEHOLDER_REF_X0, rel_tol=0.0, abs_tol=1e-9) and math.isclose(
+        ref_y0, PLACEHOLDER_REF_Y0, rel_tol=0.0, abs_tol=1e-9
+    ):
+        reasons.append("reference position is still the placeholder default")
+
+    if reasons:
+        print(
+            "[WARNING] NOT CALIBRATED (" + "; ".join(reasons) + "): "
+            "run vision/calibrate.py and vision/laser_tool.py --set-reference before trusting readings.",
+            file=sys.stderr,
+            flush=True,
+        )
+
+
 def save_reference(config_path: Path, x0: float, y0: float) -> None:
     """Save the measured healthy baseline dot pixel (x0, y0) into YAML."""
     cfg = load_config(config_path)
     cfg["reference_x0"] = round(float(x0), 2)
     cfg["reference_y0"] = round(float(y0), 2)
+    cfg["calibrated"] = True
     config_path.write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
 
 
@@ -174,6 +207,8 @@ def main() -> int:
     """Capture frames, track the laser dot, and publish or set reference."""
     args = parse_args()
     cfg = load_config(args.config)
+    if not args.set_reference:
+        warn_if_uncalibrated(cfg)
     cam_index = args.camera if args.camera is not None else int(cfg.get("camera_index", 0))
     cap, is_video = open_video_source(cam_index, args.video)
 

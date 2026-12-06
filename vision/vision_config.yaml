@@ -28,11 +28,12 @@ hsv_ranges:
     - lower: [35, 100, 200]
       upper: [85, 255, 255]
 
-# PLACEHOLDER calibration values (update using vision/calibrate.py and a tape measure).
-mm_per_px: 0.1 # Measured via calibrate.py on graph paper
-L_mm: 2000.0 # Measured laser-to-target distance in millimetres
-reference_x0: 320.0 # Baseline dot X pixel (set with laser_tool.py --set-reference)
-reference_y0: 240.0 # Baseline dot Y pixel (set with laser_tool.py --set-reference)
+# NOT CALIBRATED: replace after running calibrate.py and --set-reference
+calibrated: false
+mm_per_px: 0.1 # NOT CALIBRATED: replace after running calibrate.py and --set-reference
+L_mm: 2000.0 # Measured laser-to-target distance in millimetres (replace after measuring)
+reference_x0: 320.0 # NOT CALIBRATED: replace after running calibrate.py and --set-reference
+reference_y0: 240.0 # NOT CALIBRATED: replace after running calibrate.py and --set-reference
 
 publish_interval_s: 1.0
 

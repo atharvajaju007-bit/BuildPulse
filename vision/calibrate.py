@@ -48,9 +48,10 @@ def compute_mm_per_px(p1: tuple[float, float], p2: tuple[float, float], real_mm:
 
 
 def save_mm_per_px(config_path: Path, mm_per_px: float) -> None:
-    """Update mm_per_px in vision_config.yaml."""
+    """Update mm_per_px in vision_config.yaml and mark calibrated=true."""
     cfg = yaml.safe_load(config_path.read_text(encoding="utf-8"))
     cfg["mm_per_px"] = round(float(mm_per_px), 6)
+    cfg["calibrated"] = True
     config_path.write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
 
 
