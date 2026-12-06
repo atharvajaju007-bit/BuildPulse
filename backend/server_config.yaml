@@ -23,6 +23,9 @@ timing:
   stale_intervals: 3
   stuck_window_packets: 20
 
+features:
+  windows_s: [30, 300, 1800]
+
 expected_sensors: {rain: true, soil: true, water: true, mq2: true, dht: true, mpu: false, piezo: false}
 
 sensor_ranges:
