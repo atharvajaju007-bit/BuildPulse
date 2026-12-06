@@ -152,6 +152,7 @@ class AlertHook:
                 if isinstance(v, dict)
                 and v.get("ok") is False
                 and "cooldown" not in str(v.get("detail", "")).lower()
+                and "skipped" not in str(v.get("detail", "")).lower()
             ]
             if non_disabled and failures and not any(v.get("ok") is True for v in non_disabled):
                 self._last_error = "; ".join(failures)
