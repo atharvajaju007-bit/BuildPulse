@@ -64,14 +64,21 @@ static const char* TOPIC_STATUS    = "buildpulse/pillar1/status";
 static const char* TOPIC_CMD       = "buildpulse/pillar1/cmd";
 static const char* TOPIC_ACK       = "buildpulse/pillar1/ack";
 
-// ---------------- PROVISIONAL FAIL-SAFE THRESHOLDS ----------------
-// Uncalibrated starting placeholders; never disable fail-safe via commands.
-static const int   RAIN_WET_THRESHOLD       = 2000;
+// ---------------- DEMO-CALIBRATED FAIL-SAFE THRESHOLDS ----------------
+// Grounded on recorded bench ADC/sensor ranges; never disabled by network commands.
+static const int   RAIN_WET_THRESHOLD       = 3200;
+static const int   SOIL_MOIST_THRESHOLD     = 3850;
 static const int   WATER_PRESENT_THRESHOLD  = 1000;
-static const int   MQ2_RAW_ALARM_THRESHOLD  = 3500;
-static const float TEMPERATURE_ALARM_C      = 40.0f;
-static const unsigned long MQ2_STARTUP_WAIT_MS      = 120000UL;
-static const unsigned long NORMAL_INTERVAL_MS       = 2500UL;
+static const int   MQ2_RAW_ALARM_THRESHOLD  = 1800;
+static const int   MQ2_DELTA_THRESHOLD      = 120;
+static const float TEMPERATURE_ALARM_C      = 35.0f;
+static const float TEMP_DELTA_C             = 1.5f;
+static const float HUMIDITY_ALARM_PCT       = 80.0f;
+static const float HUMIDITY_DELTA_PCT       = 6.0f;
+static const float MPU_TILT_DELTA_DEG       = 3.0f;
+static const float MPU_VIB_ALARM_G          = 0.12f;
+static const unsigned long MQ2_STARTUP_WAIT_MS      = 5000UL;
+static const unsigned long NORMAL_INTERVAL_MS       = 1000UL;
 static const unsigned long EARTHQUAKE_INTERVAL_MS   = 1000UL;
 static const unsigned long MQTT_RETRY_INTERVAL_MS   = 5000UL;
 
@@ -96,7 +103,19 @@ static int piezoPeakWindow = 0;
 static int piezoBurstsWindow = 0;
 static bool piezoAboveThresh = false;
 static unsigned long lastPiezoSampleMillis = 0;
-static const int PIEZO_BURST_THRESHOLD = 400;
+static const int PIEZO_BURST_THRESHOLD = 200;
+static bool lastLocalAlertState = false;
+static bool mpuFastAlert = false;
+static unsigned long lastFastMpuMillis = 0;
+static bool baseMq2Ready = false;
+static int baseMq2 = 0;
+static bool baseDhtReady = false;
+static float baseTempC = 0.0f;
+static float baseHumPct = 0.0f;
+static bool baseMpuReady = false;
+static float baseTiltX = 0.0f;
+static float baseTiltY = 0.0f;
+static String serialCmdBuf = "";
 
 // Command id deduplication cache (last 8 ids per contract/topics.md)
 static const int CMD_CACHE_SIZE = 8;
@@ -132,7 +151,10 @@ void setRGB(bool red, bool green, bool blue) {
 }
 
 bool probeMpu() {
-  Wire.begin(I2C_SDA, I2C_SCL);
+  const int pairs[2][2] = {{25, 26}, {I2C_SDA, I2C_SCL}};
+  for (int p = 0; p < 2; p++) {
+    Wire.end();
+    Wire.begin(pairs[p][0], pairs[p][1]);
   const uint8_t candidates[2] = {0x68, 0x69};
   for (int i = 0; i < 2; i++) {
     uint8_t addr = candidates[i];
@@ -155,6 +177,7 @@ bool probeMpu() {
         }
       }
     }
+  }
   }
   return false;
 }
@@ -211,9 +234,7 @@ int findSeenCmd(const String& id) {
   return -1;
 }
 
-void handleMqttMessage(char* topic, byte* payload, unsigned int length) {
-  if (String(topic) != TOPIC_CMD) return;
-
+void handleCommandPayload(const char* payload, unsigned int length, bool viaSerial) {
   JsonDocument cmdDoc;
   DeserializationError err = deserializeJson(cmdDoc, payload, length);
   if (err) return;
@@ -225,7 +246,12 @@ void handleMqttMessage(char* topic, byte* payload, unsigned int length) {
   String id = String(idRaw);
   int cachedIdx = findSeenCmd(id);
   if (cachedIdx >= 0) {
-    mqttClient.publish(TOPIC_ACK, seenCmdAcks[cachedIdx].c_str());
+    if (mqttClient.connected()) {
+      mqttClient.publish(TOPIC_ACK, seenCmdAcks[cachedIdx].c_str());
+    }
+    if (viaSerial) {
+      Serial.println(seenCmdAcks[cachedIdx]);
+    }
     return;
   }
 
@@ -253,12 +279,15 @@ void handleMqttMessage(char* topic, byte* payload, unsigned int length) {
       detail = "missing boolean value";
     }
   } else if (cmd == "buzzer_test") {
-    buzzerTestUntilMillis = millis() + 500UL;
+    buzzerTestUntilMillis = millis() + 800UL;
     ok = true;
     detail = "buzzer test pulse";
   } else if (cmd == "rebaseline") {
     const char* tokRaw = cmdDoc["token"];
     if (tokRaw && String(tokRaw) == "CONFIRM") {
+      baseMq2Ready = false;
+      baseDhtReady = false;
+      baseMpuReady = false;
       ok = true;
       detail = "rebaseline acknowledged";
     } else {
@@ -273,7 +302,32 @@ void handleMqttMessage(char* topic, byte* payload, unsigned int length) {
   String ackOut;
   serializeJson(ackDoc, ackOut);
   recordCmdAck(id, ackOut);
-  mqttClient.publish(TOPIC_ACK, ackOut.c_str());
+  if (mqttClient.connected()) {
+    mqttClient.publish(TOPIC_ACK, ackOut.c_str());
+  }
+  if (viaSerial) {
+    Serial.println(ackOut);
+  }
+}
+
+void handleMqttMessage(char* topic, byte* payload, unsigned int length) {
+  if (String(topic) != TOPIC_CMD) return;
+  handleCommandPayload((const char*)payload, length, false);
+}
+
+void pollSerialCommands() {
+  while (Serial.available() > 0) {
+    char c = (char)Serial.read();
+    if (c == '\n' || c == '\r') {
+      serialCmdBuf.trim();
+      if (serialCmdBuf.startsWith("{")) {
+        handleCommandPayload(serialCmdBuf.c_str(), serialCmdBuf.length(), true);
+      }
+      serialCmdBuf = "";
+    } else if (serialCmdBuf.length() < 512) {
+      serialCmdBuf += c;
+    }
+  }
 }
 
 void setupWifiAndMqtt() {
@@ -349,6 +403,7 @@ void setup() {
 
 void loop() {
   maintainConnectivity();
+  pollSerialCommands();
 
   unsigned long now = millis();
   if (ENABLE_PIEZO && (now - lastPiezoSampleMillis >= 10)) {
@@ -358,19 +413,37 @@ void loop() {
     if (pz > 4095) pz = 4095;
     if (pz > piezoPeakWindow) piezoPeakWindow = pz;
     bool above = (pz >= PIEZO_BURST_THRESHOLD);
+    if (above) {
+      buzzerTestUntilMillis = now + 800UL;
+    }
     if (above && !piezoAboveThresh) {
       piezoBurstsWindow++;
     }
     piezoAboveThresh = above;
   }
 
+  if (mpuPresent && baseMpuReady && (now - lastFastMpuMillis >= 150)) {
+    lastFastMpuMillis = now;
+    float ftx = 0.0f, fty = 0.0f, fvg = 0.0f;
+    if (readMpuSample(ftx, fty, fvg)) {
+      mpuFastAlert = (fvg >= MPU_VIB_ALARM_G) ||
+                     (fabsf(ftx - baseTiltX) >= MPU_TILT_DELTA_DEG) ||
+                     (fabsf(fty - baseTiltY) >= MPU_TILT_DELTA_DEG);
+    }
+  }
+
   bool buzzerPulseActive = (now < buzzerTestUntilMillis);
+  if (!buzzerPulseActive && buzzerTestUntilMillis > 0 && now >= buzzerTestUntilMillis) {
+    buzzerTestUntilMillis = 0;
+  }
+  bool anyFastAlert = lastLocalAlertState || mpuFastAlert || buzzerPulseActive;
+  if (anyFastAlert) {
+    setRGB(true, false, false);
+  }
+  digitalWrite(BUZZER_PIN, anyFastAlert ? HIGH : LOW);
 
   unsigned long interval = (deviceMode == "earthquake") ? EARTHQUAKE_INTERVAL_MS : NORMAL_INTERVAL_MS;
   if (now - lastSampleMillis < interval) {
-    if (!buzzerPulseActive && buzzerTestUntilMillis > 0 && now >= buzzerTestUntilMillis) {
-      buzzerTestUntilMillis = 0;
-    }
     return;
   }
   lastSampleMillis = now;
@@ -400,13 +473,47 @@ void loop() {
   piezoPeakWindow = 0;
   piezoBurstsWindow = 0;
 
-  // Fail-safe local alert checks (cannot be disabled by commands)
+  // Capture resting references after initial warmup so mount offset & ambient baseline adapt cleanly
   bool mq2Ready = (now - bootMillis >= MQ2_STARTUP_WAIT_MS);
-  bool gasAlarm = okMq2 && mq2Ready && (mq2Raw >= MQ2_RAW_ALARM_THRESHOLD);
-  bool waterAlarm = okWater && (waterRaw >= WATER_PRESENT_THRESHOLD);
-  bool tempAlarm = okDht && (tempC >= TEMPERATURE_ALARM_C);
-  bool localAlert = gasAlarm || waterAlarm || tempAlarm;
+  if (okMq2 && mq2Ready && !baseMq2Ready) {
+    baseMq2 = mq2Raw;
+    baseMq2Ready = true;
+  }
+  if (okDht && !baseDhtReady) {
+    baseTempC = tempC;
+    baseHumPct = humPct;
+    baseDhtReady = true;
+  }
+  if (okMpu && !baseMpuReady) {
+    baseTiltX = tiltX;
+    baseTiltY = tiltY;
+    baseMpuReady = true;
+  }
+
+  // Fail-safe local alert checks across ALL sensors (cannot be disabled by commands)
   bool rainWet = okRain && (rainRaw <= RAIN_WET_THRESHOLD);
+  bool soilMoist = okSoil && (soilRaw <= SOIL_MOIST_THRESHOLD);
+  bool waterAlarm = okWater && (waterRaw >= WATER_PRESENT_THRESHOLD);
+  bool gasAlarm = okMq2 && mq2Ready && (
+      (mq2Raw >= MQ2_RAW_ALARM_THRESHOLD) ||
+      (baseMq2Ready && (mq2Raw >= baseMq2 + MQ2_DELTA_THRESHOLD))
+  );
+  bool tempAlarm = okDht && (
+      (tempC >= TEMPERATURE_ALARM_C) ||
+      (baseDhtReady && (tempC >= baseTempC + TEMP_DELTA_C))
+  );
+  bool humAlarm = okDht && (
+      (humPct >= HUMIDITY_ALARM_PCT) ||
+      (baseDhtReady && (humPct >= baseHumPct + HUMIDITY_DELTA_PCT))
+  );
+  bool mpuAlarm = okMpu && (
+      (vibG >= MPU_VIB_ALARM_G) ||
+      (baseMpuReady && (fabsf(tiltX - baseTiltX) >= MPU_TILT_DELTA_DEG || fabsf(tiltY - baseTiltY) >= MPU_TILT_DELTA_DEG))
+  );
+  bool piezoAlarm = okPiezo && ((piezoPeak >= PIEZO_BURST_THRESHOLD) || (piezoBursts >= 1));
+
+  bool localAlert = rainWet || soilMoist || waterAlarm || gasAlarm || tempAlarm || humAlarm || mpuAlarm || piezoAlarm;
+  lastLocalAlertState = localAlert;
 
   if (localAlert) {
     setRGB(true, false, false);
