@@ -12,7 +12,7 @@ import json
 import sys
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 import paho.mqtt.client as mqtt
@@ -46,7 +46,7 @@ DEFAULT_OK_KEYS = ("rain", "soil", "water", "mq2", "dht", "mpu", "piezo")
 FIELDS_AFTER_OK = ("mode", "local_alert", "fw")
 # Optional fields from contract/schema.json (left blank if absent in a packet).
 OPTIONAL_FIELDS = ("buffered", "rssi_dbm", "free_heap", "boot_count")
-LOGGER_FIELDS = ("label", "session_id", "recv_ts")
+LOGGER_FIELDS = ("label", "session_id", "recv_ts", "recv_iso")
 
 
 class SessionLogger:
@@ -131,7 +131,9 @@ class SessionLogger:
             print(f"[skip] JSON is not an object: {text[:80]}", flush=True)
             return False
 
-        recv_ts = datetime.now().isoformat(timespec="milliseconds")
+        # Store laptop receive time as UTC epoch seconds (float) plus readable UTC text.
+        recv_ts = round(time.time(), 3)
+        recv_iso = datetime.fromtimestamp(recv_ts, tz=timezone.utc).isoformat(timespec="milliseconds")
 
         with self._lock:
             if self._writer is None:
@@ -149,6 +151,7 @@ class SessionLogger:
             row["label"] = self.current_label
             row["session_id"] = self.session_id
             row["recv_ts"] = recv_ts
+            row["recv_iso"] = recv_iso
 
             # Write and immediately flush so no data is lost if power drops.
             self._writer.writerow(row)
