@@ -38,7 +38,7 @@ static const char* FW_VERSION = "0.1.0";
 
 // ---------------- HARDWARE FEATURE FLAGS ----------------
 // Set ENABLE_PIEZO to true only after electrical protection is installed.
-#define ENABLE_PIEZO false
+#define ENABLE_PIEZO true
 #define ENABLE_MQ2   true
 
 // ---------------- SENSOR PINS ----------------
@@ -90,8 +90,13 @@ static unsigned long buzzerTestUntilMillis = 0;
 
 static bool mpuPresent = false;
 static uint8_t mpuAddr = 0x68;
-static bool laserEnabled = false;
+static bool laserEnabled = true;
 static String deviceMode = "normal";
+static int piezoPeakWindow = 0;
+static int piezoBurstsWindow = 0;
+static bool piezoAboveThresh = false;
+static unsigned long lastPiezoSampleMillis = 0;
+static const int PIEZO_BURST_THRESHOLD = 400;
 
 // Command id deduplication cache (last 8 ids per contract/topics.md)
 static const int CMD_CACHE_SIZE = 8;
@@ -321,7 +326,7 @@ void setup() {
   pinMode(GREEN_PIN, OUTPUT);
   pinMode(BLUE_PIN, OUTPUT);
   pinMode(BUZZER_PIN, OUTPUT);
-  digitalWrite(LASER_PIN, LOW);
+  digitalWrite(LASER_PIN, laserEnabled ? HIGH : LOW);
   digitalWrite(BUZZER_PIN, LOW);
   setRGB(false, false, false);
 
@@ -346,6 +351,19 @@ void loop() {
   maintainConnectivity();
 
   unsigned long now = millis();
+  if (ENABLE_PIEZO && (now - lastPiezoSampleMillis >= 10)) {
+    lastPiezoSampleMillis = now;
+    int pz = analogRead(PIEZO_PIN);
+    if (pz < 0) pz = 0;
+    if (pz > 4095) pz = 4095;
+    if (pz > piezoPeakWindow) piezoPeakWindow = pz;
+    bool above = (pz >= PIEZO_BURST_THRESHOLD);
+    if (above && !piezoAboveThresh) {
+      piezoBurstsWindow++;
+    }
+    piezoAboveThresh = above;
+  }
+
   bool buzzerPulseActive = (now < buzzerTestUntilMillis);
 
   unsigned long interval = (deviceMode == "earthquake") ? EARTHQUAKE_INTERVAL_MS : NORMAL_INTERVAL_MS;
@@ -377,8 +395,10 @@ void loop() {
   bool okMpu = readMpuSample(tiltX, tiltY, vibG);
 
   bool okPiezo = ENABLE_PIEZO;
-  int piezoPeak = okPiezo ? readMedian16(PIEZO_PIN) : 0;
-  int piezoBursts = 0;
+  int piezoPeak = okPiezo ? piezoPeakWindow : 0;
+  int piezoBursts = okPiezo ? piezoBurstsWindow : 0;
+  piezoPeakWindow = 0;
+  piezoBurstsWindow = 0;
 
   // Fail-safe local alert checks (cannot be disabled by commands)
   bool mq2Ready = (now - bootMillis >= MQ2_STARTUP_WAIT_MS);
