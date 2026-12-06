@@ -9,6 +9,7 @@ from typing import Any, Callable
 
 from fastapi import FastAPI, HTTPException, Query
 
+from .alert_hook import AlertHook
 from .api_queries import (
     build_alerts_response,
     build_explain_response,
@@ -31,7 +32,10 @@ def create_app(
     """Create and configure the FastAPI application instance."""
     cfg = config or load_config()
     storage = StorageManager(cfg.db_path)
+    alert_hook = AlertHook(storage, clock=clock)
     mqtt_client = BuildPulseMqttClient(cfg, clock=clock, storage=storage)
+    if mqtt_client.risk_pipeline is not None:
+        mqtt_client.risk_pipeline.on_result = alert_hook.on_risk_result
     command_manager = CommandManager(
         cfg, storage, publish_fn=mqtt_client.publish_cmd,
         is_connected_fn=mqtt_client.is_connected, clock=clock, wait_fn=wait_fn,
@@ -48,12 +52,14 @@ def create_app(
         finally:
             if start_mqtt:
                 mqtt_client.stop()
+            alert_hook.close()
             storage.stop()
 
     fastapi_app = FastAPI(title="BuildPulse Backend", version="0.1.0", lifespan=lifespan)
     fastapi_app.state.config = cfg
     fastapi_app.state.mqtt_client = mqtt_client
     fastapi_app.state.storage = storage
+    fastapi_app.state.alert_hook = alert_hook
     fastapi_app.state.command_manager = command_manager
 
     def _load_stub(filename: str) -> dict[str, Any]:
