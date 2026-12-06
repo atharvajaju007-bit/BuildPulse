@@ -29,12 +29,13 @@ commands:
 timing:
   telemetry_interval_s: 2.5
   stale_intervals: 3
+  stale_check_interval_s: 1.0
   stuck_window_packets: 20
 
 features:
   windows_s: [30, 300, 1800]
 
-expected_sensors: {rain: true, soil: true, water: true, mq2: true, dht: true, mpu: false, piezo: false}
+expected_sensors: {rain: true, soil: true, water: true, mq2: true, dht: true, mpu: true, piezo: false}
 
 sensor_ranges:
   rain_raw: {min: 0, max: 4095}
@@ -64,7 +65,9 @@ risk:
   essential_min_ok: 3
   level_cutoffs: {moderate: 25.0, high: 50.0, critical: 75.0}
   hysteresis: {raise_packets: 3, lower_packets: 10, margin: 5.0}
-  overrides: {gas_critical_raw: 2800, gas_warmup_s: 180, water_critical_raw: 1500, vib_spike_g: 0.25, tilt_change_deg: 0.5}
+  # UNCALIBRATED PLACEHOLDERS ONLY — NOT validated safety limits; must calibrate in H2.
+  # Clean MQ-2 bench readings are ~3190-3202, so gas_critical_raw is kept above 3202 until calibrated.
+  overrides: {gas_critical_raw: 3800, gas_warmup_s: 180, water_critical_raw: 1500, vib_spike_g: 0.25, tilt_change_deg: 0.5}
   correlation: {rain_window_min: 10, rain_wet_z: 1.0, soil_trend_min: 10.0, tilt_trend_min: 0.05, bonus_points: 10.0, trend_window_s: 300}
   sensors:
     tilt: {group: structural, weight: 0.20, direction: 0, min_spread: 0.05, z_warn: 1.0, z_crit: 8.0}
