@@ -380,9 +380,10 @@ def main() -> int:
                 last_published_t = sim_t
                 last_real_level = level
                 seq += 1
+                base_uptime_ms = 200_000 if args.scenario == "gas_leak" else 0
                 packet = build_packet(
                     seq=seq,
-                    uptime_ms=int(real_t * 1000),
+                    uptime_ms=base_uptime_ms + int(real_t * 1000),
                     values=vals,
                     ok_flags=ok_flags,
                     mode=mode,

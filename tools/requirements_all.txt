@@ -1,0 +1,19 @@
+# Merged BuildPulse FF-180 requirements (atharva.txt + parth.txt + pavan.txt)
+pandas==2.2.3
+fastapi
+uvicorn[standard]
+paho-mqtt>=2.0
+pydantic
+pyserial
+streamlit
+opencv-python
+scikit-learn==1.9.1
+joblib
+pyyaml
+jsonschema
+pytest
+matplotlib
+python-dotenv
+requests
+numpy
+httpx2

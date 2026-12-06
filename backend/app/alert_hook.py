@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import importlib
 import logging
+import sys
 import threading
 import time
 from concurrent.futures import Future, ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
+from pathlib import Path
 from typing import Any, Callable
 
 from .storage import StorageManager
@@ -29,6 +31,9 @@ def _stub_notify(level: str, title: str, details: str) -> dict[str, Any]:
 
 def resolve_notify_with_mode() -> tuple[NotifyFn, str]:
     """Resolve Pavan's alerts.notify if available, reporting ('enabled' | 'stub')."""
+    repo_root = Path(__file__).resolve().parents[2]
+    if (repo_root / "alerts").is_dir() and str(repo_root) not in sys.path:
+        sys.path.insert(0, str(repo_root))
     for mod_name in ("alerts", "alerts.notify"):
         try:
             mod = importlib.import_module(mod_name)

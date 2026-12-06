@@ -105,7 +105,7 @@ scenarios:
     mode: "normal"
     leak_start_s: 4.0
     leak_ramp_s: 12.0
-    mq2_target: 3400.0
+    mq2_target: 3900.0
     thresholds:
       moderate_mq2: 2000.0
       high_mq2: 2500.0
@@ -115,7 +115,7 @@ scenarios:
   sensor_fault:
     description: "Listed sensors stop reporting (null values) with ok set to false."
     fault_start_s: 4.0
-    fault_sensors: ["dht"]
+    fault_sensors: ["rain", "soil"]
     pre_mode: "normal"
     fault_mode: "fault"
     pre_level: "Safe"
