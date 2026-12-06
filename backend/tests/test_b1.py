@@ -33,7 +33,7 @@ def test_load_config_works_from_any_cwd(monkeypatch, tmp_path) -> None:
     assert (cfg.mqtt.host, cfg.mqtt.port) == ("localhost", 1883)
     assert (cfg.telemetry_interval_s, cfg.stale_intervals, cfg.stuck_window_packets) == (2.5, 3, 20)
     assert cfg.db_path == cfg.repo_root / "data" / "db" / "buildpulse.db"
-    assert cfg.expected_sensors == {"rain": True, "soil": True, "water": True, "mq2": True, "dht": True, "mpu": False, "piezo": False}
+    assert cfg.expected_sensors == {"rain": True, "soil": True, "water": True, "mq2": True, "dht": True, "mpu": True, "piezo": False}
     assert (cfg.sensor_ranges["rain_raw"].min_val, cfg.sensor_ranges["rain_raw"].max_val) == (0, 4095)
 
 
@@ -61,7 +61,7 @@ def test_health_and_mqtt_message_tracking(caplog, tmp_path) -> None:
 
 
 def test_stub_endpoints_return_contract_api_examples(tmp_path) -> None:
-    cfg = replace(load_config(), db_path=tmp_path / "b1_stub.db")
+    cfg = replace(load_config(), stub_mode=True, db_path=tmp_path / "b1_stub.db")
     app = create_app(config=cfg, start_mqtt=False)
     endpoints = [
         ("/api/latest", "latest.json"), ("/api/history?minutes=30", "history.json"),
@@ -74,8 +74,9 @@ def test_stub_endpoints_return_contract_api_examples(tmp_path) -> None:
             assert resp.json() == json.loads((cfg.stub_dir / filename).read_text(encoding="utf-8"))
 
 
-def test_stub_mode_off_returns_501(tmp_path) -> None:
+def test_stub_mode_off_returns_real_responses(tmp_path) -> None:
     app = create_app(config=replace(load_config(), stub_mode=False, db_path=tmp_path / "b1_nostub.db"), start_mqtt=False)
     with TestClient(app) as client:
-        assert client.get("/api/latest").status_code == 501
+        assert client.get("/api/latest").json()["level"] == "NO DATA"
+        assert client.get("/api/baseline").status_code == 404
         assert client.get("/health").status_code == 200

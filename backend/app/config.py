@@ -118,6 +118,7 @@ class AppConfig:
     stub_dir: Path
     history_default_minutes: int
     history_max_minutes: int
+    history_max_points: int
     alerts_default_limit: int
     risk: RiskConfig
 
@@ -200,6 +201,7 @@ def load_config(config_path: Path | None = None) -> AppConfig:
         stub_dir=_resolve_path(repo_root, str(a["stub_dir"])),
         history_default_minutes=int(a["history_default_minutes"]),
         history_max_minutes=int(a["history_max_minutes"]),
+        history_max_points=int(a.get("history_max_points", 720)),
         alerts_default_limit=int(a["alerts_default_limit"]),
         risk=risk_cfg,
     )
