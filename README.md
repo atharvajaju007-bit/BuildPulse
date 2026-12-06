@@ -101,3 +101,18 @@ python -m vision.laser_tool --camera 0
 | `tools/` | Live/offline schema validator (`check_schema.py`), CSV logger (`logger.py`), session check/runner/importer (`session_check.py`, `session_runner.py`, `import_csv.py`), `mosquitto.conf` |
 | `tests/` | Automated `pytest` checks for contract, session format & tools, dashboard, alerts, vision, and simulator |
 | `docs/` | `decisions.md`, `session_format.md`, `state_level_map.md`, `lab_log.md`, `screenshots/` (mock dashboard PNGs), and setup notes |
+
+## 7. Running Standalone on One Laptop (Hardware + Full Stack)
+
+When running the entire system on a single machine with the ESP32 rig:
+
+1. **Provision `secrets.h` locally on that laptop (never commit `secrets.h`):**
+   - Enable a **2.4 GHz** Wi-Fi / Windows Mobile Hotspot on that laptop (ESP32 does not support 5 GHz) and find its IPv4 address via `ipconfig`.
+   - Copy `firmware/buildpulse_firmware/secrets.h.example` to `firmware/buildpulse_firmware/secrets.h` and fill in `WIFI_SSID`, `WIFI_PASSWORD` (use `""` for open hotspots), and `MQTT_BROKER_IP`.
+   - Flash `firmware/buildpulse_firmware/buildpulse_firmware.ino` once from that laptop (`115200` baud). The ESP32 will then connect directly to that laptop's Mosquitto broker on boot.
+2. **Start the local stack (3 terminals):**
+   - Mosquitto: `"C:\Program Files\mosquitto\mosquitto.exe" -c tools\mosquitto.conf -v`
+   - Backend: `python -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8000`
+   - Dashboard (`.env` with `MOCK=0`, `API_URL=http://localhost:8000`): `python -m streamlit run dashboard/app.py`
+3. **USB Serial offline fallback (no Wi-Fi required):**
+   - Firmware always emits Contract v1 JSON at `115200` baud over USB Serial (`python -m tools.logger --serial COMx`).
