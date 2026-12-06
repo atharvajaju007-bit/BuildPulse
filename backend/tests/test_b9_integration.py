@@ -11,7 +11,7 @@ import pytest
 
 from backend.app.config import load_config
 from backend.app.features import compute_features
-from backend.app.replay import replay_rows
+from backend.app.replay import replay_csv, replay_rows
 from backend.app.risk_engine import RiskPipeline, evaluate_risk
 from backend.app.storage import StorageManager
 from backend.app.validation import TelemetryValidator, load_schema_validator, validate_telemetry_json
@@ -143,3 +143,44 @@ def test_b9_contract_schemas_validation_features_and_risk_invariants(tmp_path) -
         assert stale_res["level"] == "NO DATA" and stale_res["level"] != "Safe"
     finally:
         storage.stop()
+
+
+def test_simulator_to_logger_csv_to_replay_and_alerts_integration(tmp_path) -> None:
+    """Verify simulator -> tools/logger SessionLogger CSV -> replay_csv -> AlertHook works end-to-end."""
+    import random
+    sim_mod = pytest.importorskip("simulator.simulator")
+    logger_mod = pytest.importorskip("tools.logger")
+
+    base_cfg = load_config()
+    sim_cfg = sim_mod.load_config(base_cfg.repo_root / "simulator" / "scenarios.yaml")
+    base = json.loads((base_cfg.repo_root / "contract" / "api_examples" / "baseline.json").read_text(encoding="utf-8"))
+    csv_path = tmp_path / "sim_earthquake.csv"
+
+    sl = logger_mod.SessionLogger(csv_path, session_id="b9_sim_eq", initial_label="Safe")
+    rng = random.Random(1)
+    last_pub, last_lvl, seq = 0.0, "Safe", 0
+    for t_s in (0.0, 2.0, 4.0, 6.0, 7.0, 8.0, 9.0, 10.0):
+        bv = sim_mod.build_base_values(rng, sim_cfg)
+        vals, ok_flags, mode, la, exp_lvl, pub = sim_mod.apply_scenario(
+            "earthquake", t_s, bv, sim_cfg, last_published_t=last_pub, last_real_level=last_lvl
+        )
+        sl.set_label(exp_lvl)
+        if pub:
+            last_pub, last_lvl = t_s, exp_lvl
+            seq += 1
+            pkt = sim_mod.build_packet(
+                seq=seq, uptime_ms=int(t_s * 1000), values=vals,
+                ok_flags=ok_flags, mode=mode, local_alert=la, cfg=sim_cfg,
+            )
+            pkt["ts"] = 1_796_432_000 + int(t_s)
+            sl.process_line(json.dumps(pkt))
+    sl.close()
+
+    cfg = replace(base_cfg, db_path=tmp_path / "sim_eq.db")
+    tl = replay_csv(csv_path, cfg, baseline=base, session_id="b9_sim_eq")
+    assert len(tl) == 8
+    assert tl[0]["level"] == "Safe"
+    assert tl[0]["label"] == "Safe"
+    assert tl[-1]["level"] == "Critical"
+    assert tl[-1]["label"] == "Critical"
+    assert any(item["rules_fired"] for item in tl)

@@ -11,3 +11,5 @@ jsonschema==4.26.0
 pytest==9.2.0
 httpx2==2.18.0
 matplotlib==3.11.2
+requests==2.34.2
+pyserial==3.5
