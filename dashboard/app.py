@@ -136,6 +136,10 @@ def fetch_dashboard_data(is_mock: bool, api_url: str, mock_key: str) -> tuple[di
     for key, url in endpoints.items():
         try:
             resp = requests.get(url, timeout=5)
+            # Backend returns 404 on /api/baseline before the first stable baseline arrives.
+            if key == "baseline" and resp.status_code == 404:
+                data[key] = {}
+                continue
             resp.raise_for_status()
             data[key] = resp.json()
         except (requests.RequestException, ValueError) as exc:
@@ -377,7 +381,10 @@ def handle_command(is_mock: bool, api_url: str, payload: dict) -> None:
         return
 
     try:
-        resp = requests.post(f"{api_url}/api/cmd", json=payload, timeout=7)
+        # Include command token from env/.env if configured (never logged or printed).
+        cmd_token = os.getenv("BUILDPULSE_CMD_TOKEN", "").strip()
+        headers = {"X-API-Key": cmd_token} if cmd_token else None
+        resp = requests.post(f"{api_url}/api/cmd", json=payload, headers=headers, timeout=7)
         if resp.status_code >= 400:
             st.error(f"Command rejected (HTTP {resp.status_code}): {resp.text}")
             return
