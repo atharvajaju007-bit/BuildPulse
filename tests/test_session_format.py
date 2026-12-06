@@ -48,7 +48,9 @@ def test_session_format_matches_logger_header(tmp_path: Path) -> None:
     doc_columns = parse_doc_columns(DOC_PATH)
     assert len(doc_columns) > 0, "Could not find any columns in docs/session_format.md"
 
-    logger_path = Path(os.environ.get("SESSION_FORMAT_LOGGER_PATH", str(DEFAULT_LOGGER_PATH)))
+    # Default to tools/logger.py in the repo; allow an optional non-empty env override.
+    override = os.environ.get("SESSION_FORMAT_LOGGER_PATH", "").strip()
+    logger_path = Path(override) if override else DEFAULT_LOGGER_PATH
     logger_mod = load_logger_module(logger_path)
 
     # Write a real 1-row CSV using SessionLogger and read back its exact header row.
