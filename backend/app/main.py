@@ -19,6 +19,7 @@ from .api_queries import (
 from .baselines import get_active_baseline
 from .commands import CommandManager, WaitFn, default_wait
 from .config import AppConfig, load_config
+from .ml_advisor import MlAdvisor
 from .mqtt_client import BuildPulseMqttClient
 from .storage import StorageManager
 
@@ -43,10 +44,18 @@ def create_app(
     if mqtt_client.risk_pipeline is not None:
         mqtt_client.risk_pipeline.on_result = alert_hook.on_risk_result
         mqtt_client.risk_pipeline.feature_windows_s = cfg.feature_windows_s
+        mqtt_client.risk_pipeline.ml_advisor = MlAdvisor(
+            cfg.ml_models_dir,
+            enabled=cfg.ml.enabled,
+            expected_windows_s=cfg.feature_windows_s,
+            expected_schema_version=cfg.ml.feature_schema_version,
+            enforce_baseline_match=cfg.ml.enforce_baseline_match,
+            use_laser_features=cfg.ml.use_laser_features,
+        )
+
     def _on_command_ack(cmd_payload: dict[str, Any], ack: dict[str, Any]) -> None:
         if cmd_payload.get("cmd") == "laser" and ack.get("ok") is True and mqtt_client.risk_pipeline is not None:
             mqtt_client.risk_pipeline.set_laser_enabled(bool(cmd_payload.get("value")))
-
     command_manager = CommandManager(
         cfg, storage, publish_fn=mqtt_client.publish_cmd,
         is_connected_fn=mqtt_client.is_connected, clock=clock, wait_fn=wait_fn,

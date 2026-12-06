@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "node_id": "pillar1",
+  "ts": 1796558984,
+  "stable": true,
+  "n_samples": 748,
+  "fw": "0.1.0",
+  "source": "offline_dev_from_2026-12-06_170835_761869.csv",
+  "calibrated_h1": false,
+  "sensors": {
+    "rain": {
+      "median": 4095.0,
+      "mad": 0.0
+    },
+    "soil": {
+      "median": 4095.0,
+      "mad": 0.0
+    },
+    "water": {
+      "median": 323.0,
+      "mad": 3.0
+    },
+    "mq2": {
+      "median": 648.0,
+      "mad": 5.0
+    },
+    "temp_c": {
+      "median": 29.3,
+      "mad": 0.1
+    },
+    "humidity": {
+      "median": 62.8,
+      "mad": 0.3
+    },
+    "piezo_peak": {
+      "median": 0.0,
+      "mad": 0.0
+    },
+    "piezo_bursts": {
+      "median": 0.0,
+      "mad": 0.0
+    },
+    "tilt_x_deg": {
+      "median": -4.06,
+      "mad": 0.39
+    },
+    "tilt_y_deg": {
+      "median": 77.9,
+      "mad": 0.37
+    },
+    "vib_g": {
+      "median": 0.01,
+      "mad": 0.002
+    }
+  }
+}

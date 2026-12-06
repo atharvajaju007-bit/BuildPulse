@@ -13,6 +13,7 @@ from typing import Any, Callable, Mapping, Sequence
 
 from .baselines import get_active_baseline
 from .config import AppConfig, load_config
+from .ml_advisor import MlAdvisor
 from .risk_engine import RiskPipeline
 from .storage import StorageManager
 from .validation import SENSOR_FIELDS, TelemetryValidator
@@ -121,7 +122,7 @@ def replay_rows(
     *,
     baseline: Mapping[str, Any] | None = None,
     storage: StorageManager | None = None,
-    ml_advisor: Any = None,
+    ml_advisor: MlAdvisor | None = None,
     speed: float = 1.0,
     realtime: bool = False,
     sleep_fn: Callable[[float], None] = time.sleep,
@@ -238,7 +239,7 @@ def replay_csv(
     *,
     baseline: Mapping[str, Any] | None = None,
     storage: StorageManager | None = None,
-    ml_advisor: Any = None,
+    ml_advisor: MlAdvisor | None = None,
     speed: float = 1.0,
     realtime: bool = False,
     sleep_fn: Callable[[float], None] = time.sleep,
@@ -267,6 +268,8 @@ def main() -> None:
     ap.add_argument("--speed", type=float, default=1.0, help="Replay speed multiplier (>0)")
     ap.add_argument("--realtime", action="store_true", help="Sleep dt/speed between packets")
     ap.add_argument("--baseline-json", type=Path, default=None, help="Optional baseline JSON file")
+    ap.add_argument("--models-dir", type=Path, default=None, help="Optional ML models directory")
+    ap.add_argument("--no-ml", action="store_true", help="Disable ML advisor during replay")
     ap.add_argument("--db", type=Path, default=None, help="SQLite DB path (defaults to isolated data/db/replay.db)")
     args = ap.parse_args()
 
@@ -274,10 +277,22 @@ def main() -> None:
     isolated_db = args.db or (cfg.repo_root / "data" / "db" / "replay.db")
     cfg = replace(cfg, db_path=isolated_db)
     base = json.loads(args.baseline_json.read_text(encoding="utf-8")) if args.baseline_json else None
-    timeline = replay_csv(args.csv_path, cfg, baseline=base, speed=args.speed, realtime=args.realtime)
+    advisor = None if args.no_ml else MlAdvisor(
+        args.models_dir or cfg.ml_models_dir,
+        enabled=cfg.ml.enabled,
+        expected_windows_s=cfg.feature_windows_s,
+        expected_schema_version=cfg.ml.feature_schema_version,
+        enforce_baseline_match=cfg.ml.enforce_baseline_match,
+        use_laser_features=cfg.ml.use_laser_features,
+        baseline=base,
+    )
+    timeline = replay_csv(
+        args.csv_path, cfg, baseline=base, ml_advisor=advisor, speed=args.speed, realtime=args.realtime
+    )
     print(f"Replayed {len(timeline)} live packet(s) at speed={args.speed}x (db={isolated_db})")
     for item in timeline:
-        print(f"t={item['t']:.1f} seq={item['seq']} rule={item['level']} risk={item['risk_index']}")
+        ml_str = item["ml"]["level"] if item.get("ml") else None
+        print(f"t={item['t']:.1f} seq={item['seq']} rule={item['level']} risk={item['risk_index']} ml={ml_str}")
 
 
 if __name__ == "__main__":

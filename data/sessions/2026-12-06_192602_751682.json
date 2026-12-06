@@ -1,0 +1,29 @@
+{
+  "operator": "Parth",
+  "date": "2026-12-06",
+  "session_id": "192602_751682",
+  "mode": "serial:COM3",
+  "hardware_state": "bench_test",
+  "notes": "Guided step tilt_0p5: Tilt rig to 0.5 deg using wedge and verify with inclinometer.",
+  "csv_file": "2026-12-06_192602_751682.csv",
+  "started_at": "2026-12-06T19:26:02",
+  "data_source": "real",
+  "sensors_missing": [
+    "piezo"
+  ],
+  "label_changes": [
+    {
+      "ts": 1796565362.752,
+      "label": "tilt_0p5"
+    },
+    {
+      "ts": 1796565428.42,
+      "label": "tilt_0p5_recovery"
+    }
+  ],
+  "aborted": false,
+  "ended_at": "2026-12-06T19:27:36",
+  "saved_rows": 38,
+  "skipped_lines": 0,
+  "last_label": "tilt_0p5_recovery"
+}
