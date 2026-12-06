@@ -1,0 +1,42 @@
+# BuildPulse FF-180 Vision (Laser Dot Tracking) Configuration
+# IMPORTANT: All geometric values below (mm_per_px, L_mm, reference_x0,
+# reference_y0, HSV bounds) are PLACEHOLDERS and MUST be measured on the
+# real setup before trusting readings!
+
+schema_version: 1
+node_id: "pillar1"
+
+camera_index: 0
+laser_color: "red" # "red" or "green"
+
+# Minimum V (brightness) in HSV (0-255) so only bright laser pixels pass.
+brightness_threshold: 200
+
+# Contour area bounds in pixels (filter out tiny noise specks or large glare).
+min_dot_area: 15
+max_dot_area: 5000
+
+# HSV ranges: red wraps around hue 0/180 so it needs two ranges; green needs one.
+# PLACEHOLDERS — tune with your real laser and room lighting.
+hsv_ranges:
+  red:
+    - lower: [0, 120, 200]
+      upper: [10, 255, 255]
+    - lower: [170, 120, 200]
+      upper: [180, 255, 255]
+  green:
+    - lower: [35, 100, 200]
+      upper: [85, 255, 255]
+
+# PLACEHOLDER calibration values (update using vision/calibrate.py and a tape measure).
+mm_per_px: 0.1 # Measured via calibrate.py on graph paper
+L_mm: 2000.0 # Measured laser-to-target distance in millimetres
+reference_x0: 320.0 # Baseline dot X pixel (set with laser_tool.py --set-reference)
+reference_y0: 240.0 # Baseline dot Y pixel (set with laser_tool.py --set-reference)
+
+publish_interval_s: 1.0
+
+broker:
+  host: "localhost"
+  port: 1883
+  topic: "buildpulse/pillar1/vision"
