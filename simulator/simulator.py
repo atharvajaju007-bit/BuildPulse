@@ -389,7 +389,8 @@ def main() -> int:
                     local_alert=local_alert,
                     cfg=cfg,
                 )
-                info = client.publish(topic, json.dumps(packet), qos=1)
+                # Telemetry topic uses QoS 0 to match contract/topics.md.
+                info = client.publish(topic, json.dumps(packet), qos=0)
                 info.wait_for_publish()
                 published_count += 1
                 if published_count == 1 or published_count % 25 == 0:
