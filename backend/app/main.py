@@ -9,15 +9,23 @@ from typing import Any, Callable
 
 from fastapi import FastAPI, HTTPException, Query
 
+from .api_queries import (
+    build_alerts_response,
+    build_explain_response,
+    build_history_response,
+    build_latest_response,
+)
 from .baselines import get_active_baseline
 from .config import AppConfig, load_config
 from .mqtt_client import BuildPulseMqttClient
 from .storage import StorageManager
 
-STUB_ENDPOINTS = (("/api/latest", "latest.json"), ("/api/explain", "explain.json"))
 
-
-def create_app(config: AppConfig | None = None, clock: Callable[[], float] = time.time, start_mqtt: bool = True) -> FastAPI:
+def create_app(
+    config: AppConfig | None = None,
+    clock: Callable[[], float] = time.time,
+    start_mqtt: bool = True,
+) -> FastAPI:
     """Create and configure the FastAPI application instance."""
     cfg = config or load_config()
     storage = StorageManager(cfg.db_path)
@@ -41,27 +49,37 @@ def create_app(config: AppConfig | None = None, clock: Callable[[], float] = tim
     fastapi_app.state.storage = storage
 
     def _load_stub(filename: str) -> dict[str, Any]:
-        if not cfg.stub_mode:
-            raise HTTPException(status_code=501, detail="Stub mode is disabled")
         return json.loads((cfg.stub_dir / filename).read_text(encoding="utf-8"))
 
     @fastapi_app.get("/health")
     def get_health() -> dict[str, Any]:
         return mqtt_client.health_snapshot()
 
-    for route_path, filename in STUB_ENDPOINTS:
-        def _make_handler(stub_file: str) -> Callable[[], dict[str, Any]]:
-            return lambda: _load_stub(stub_file)
-
-        fastapi_app.add_api_route(route_path, _make_handler(filename), methods=["GET"])
+    @fastapi_app.get("/api/latest")
+    def get_latest() -> dict[str, Any]:
+        if cfg.stub_mode:
+            return _load_stub("latest.json")
+        return build_latest_response(storage, mqtt_client, cfg, clock=clock)
 
     @fastapi_app.get("/api/history")
-    def get_history(minutes: int = Query(default=cfg.history_default_minutes, ge=1, le=cfg.history_max_minutes)) -> dict[str, Any]:
-        return _load_stub("history.json")
+    def get_history(
+        minutes: int = Query(default=cfg.history_default_minutes, ge=1, le=cfg.history_max_minutes),
+    ) -> dict[str, Any]:
+        if cfg.stub_mode:
+            return _load_stub("history.json")
+        return build_history_response(storage, cfg, minutes, clock=clock)
+
+    @fastapi_app.get("/api/explain")
+    def get_explain() -> dict[str, Any]:
+        if cfg.stub_mode:
+            return _load_stub("explain.json")
+        return build_explain_response(storage, mqtt_client, cfg, clock=clock)
 
     @fastapi_app.get("/api/alerts")
     def get_alerts(limit: int = Query(default=cfg.alerts_default_limit, ge=1)) -> dict[str, Any]:
-        return _load_stub("alerts.json")
+        if cfg.stub_mode:
+            return _load_stub("alerts.json")
+        return build_alerts_response(storage, limit)
 
     @fastapi_app.get("/api/baseline")
     def get_baseline() -> dict[str, Any]:

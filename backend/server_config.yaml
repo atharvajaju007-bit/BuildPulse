@@ -42,10 +42,11 @@ sensor_ranges:
   piezo_bursts: {min: 0, max: 1000000}
 
 api:
-  stub_mode: true
+  stub_mode: false
   stub_dir: contract/api_examples
   history_default_minutes: 30
   history_max_minutes: 1440
+  history_max_points: 720
   alerts_default_limit: 50
 
 risk:
