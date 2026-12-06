@@ -43,7 +43,7 @@ ml:
   enabled: true
   models_dir: ml/models
   feature_schema_version: 2
-  enforce_baseline_match: true
+  enforce_baseline_match: false
   use_laser_features: false
 
 alerts:
