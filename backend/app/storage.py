@@ -7,8 +7,10 @@ import logging
 import queue
 import sqlite3
 import threading
+import time
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 logger = logging.getLogger("buildpulse.storage")
 
@@ -96,16 +98,26 @@ WHERE id = (
 """
 
 
+class _TxRequest:
+    def __init__(self, fn: Callable[[sqlite3.Connection], Any]) -> None:
+        self.fn = fn
+        self.done = threading.Event()
+        self.result: Any = None
+        self.error: BaseException | None = None
+
+
 class StorageManager:
     """Single-writer-thread SQLite storage manager using WAL mode."""
 
     def __init__(self, db_path: Path) -> None:
         self.db_path = db_path
-        self._queue: queue.Queue[tuple[str, tuple[Any, ...]] | threading.Event | None] = queue.Queue()
+        self._queue: queue.Queue[tuple[str, tuple[Any, ...]] | threading.Event | _TxRequest | None] = queue.Queue()
         self._thread: threading.Thread | None = None
         self._ready = threading.Event()
         self._started = False
         self.writer_pragmas: dict[str, Any] = {}
+        self.write_errors: int = 0
+        self.last_write_error: str | None = None
 
     def start(self) -> None:
         """Create database schema and start the single writer thread."""
@@ -259,26 +271,50 @@ class StorageManager:
                     nums.append(int(suffix))
         return max(nums) if nums else None
 
+    def run_transaction(self, fn: Callable[[sqlite3.Connection], Any], timeout: float = 30.0) -> Any:
+        """Execute `fn(conn)` atomically inside BEGIN IMMEDIATE on the writer thread."""
+        if not self._started:
+            raise RuntimeError("StorageManager must be started before running transactions")
+        req = _TxRequest(fn)
+        self._queue.put(req)
+        if not req.done.wait(timeout=timeout):
+            raise TimeoutError(f"SQLite transaction timed out after {timeout}s")
+        if req.error is not None:
+            raise req.error
+        return req.result
+
     def query(self, sql: str, params: tuple[Any, ...] = ()) -> list[sqlite3.Row]:
         """Execute a read query on a short-lived WAL connection."""
-        conn = sqlite3.connect(self.db_path)
+        conn = sqlite3.connect(self.db_path, timeout=10.0)
         conn.row_factory = sqlite3.Row
         try:
+            conn.execute("PRAGMA busy_timeout=5000;")
             return conn.execute(sql, params).fetchall()
         finally:
             conn.close()
 
     def _writer_loop(self) -> None:
-        conn = sqlite3.connect(self.db_path)
+        conn = sqlite3.connect(self.db_path, timeout=10.0)
         try:
-            conn.execute("PRAGMA journal_mode=WAL;")
-            conn.execute("PRAGMA synchronous=NORMAL;")
-            self.writer_pragmas = {
-                "journal_mode": conn.execute("PRAGMA journal_mode;").fetchone()[0],
-                "synchronous": conn.execute("PRAGMA synchronous;").fetchone()[0],
-            }
-            conn.executescript(SCHEMA_SQL)
-            conn.commit()
+            conn.execute("PRAGMA busy_timeout=5000;")
+            for attempt in range(25):
+                try:
+                    mode = str(conn.execute("PRAGMA journal_mode;").fetchone()[0]).lower()
+                    if mode != "wal":
+                        conn.execute("PRAGMA journal_mode=WAL;")
+                    conn.execute("PRAGMA synchronous=NORMAL;")
+                    self.writer_pragmas = {
+                        "journal_mode": conn.execute("PRAGMA journal_mode;").fetchone()[0],
+                        "synchronous": conn.execute("PRAGMA synchronous;").fetchone()[0],
+                    }
+                    conn.executescript(SCHEMA_SQL)
+                    conn.commit()
+                    break
+                except sqlite3.OperationalError as exc:
+                    if ("locked" in str(exc).lower() or "busy" in str(exc).lower()) and attempt < 24:
+                        time.sleep(0.02)
+                        continue
+                    raise
             self._ready.set()
 
             while True:
@@ -289,11 +325,29 @@ class StorageManager:
                     conn.commit()
                     item.set()
                     continue
+                if isinstance(item, _TxRequest):
+                    try:
+                        conn.execute("BEGIN IMMEDIATE;")
+                        item.result = item.fn(conn)
+                        conn.commit()
+                    except BaseException as exc:  # noqa: BLE001
+                        try:
+                            conn.rollback()
+                        except sqlite3.Error:
+                            pass
+                        self.write_errors += 1
+                        self.last_write_error = str(exc)
+                        item.error = exc
+                    finally:
+                        item.done.set()
+                    continue
                 sql, params = item
                 try:
                     conn.execute(sql, params)
                     conn.commit()
                 except sqlite3.Error as exc:
+                    self.write_errors += 1
+                    self.last_write_error = str(exc)
                     logger.error("SQLite write error: %s", exc)
         finally:
             conn.close()
