@@ -90,7 +90,7 @@ static unsigned long buzzerTestUntilMillis = 0;
 
 static bool mpuPresent = false;
 static uint8_t mpuAddr = 0x68;
-static bool laserEnabled = false;
+static bool laserEnabled = true;
 static String deviceMode = "normal";
 static int piezoPeakWindow = 0;
 static int piezoBurstsWindow = 0;
@@ -326,7 +326,7 @@ void setup() {
   pinMode(GREEN_PIN, OUTPUT);
   pinMode(BLUE_PIN, OUTPUT);
   pinMode(BUZZER_PIN, OUTPUT);
-  digitalWrite(LASER_PIN, LOW);
+  digitalWrite(LASER_PIN, laserEnabled ? HIGH : LOW);
   digitalWrite(BUZZER_PIN, LOW);
   setRGB(false, false, false);
 
