@@ -183,14 +183,11 @@ def notify(
     if skip_reason is not None:
         print(f"[cooldown] Skipped {display_level} alert: {skip_reason}", flush=True)
         return {
-            ch: {
-                "ok": False,
-                "detail": (
-                    f"skipped for cooldown ({skip_reason})"
-                    if channels_cfg.get(ch, {}).get("enabled", False)
-                    else "disabled"
-                ),
-            }
+            ch: (
+                {"ok": False, "detail": f"skipped for cooldown ({skip_reason})"}
+                if channels_cfg.get(ch, {}).get("enabled", False)
+                else {"ok": None, "detail": "disabled"}
+            )
             for ch in CHANNEL_NAMES
         }
 
@@ -213,7 +210,8 @@ def notify(
     results: dict[str, dict] = {}
     for name in CHANNEL_NAMES:
         if not channels_cfg.get(name, {}).get("enabled", False):
-            results[name] = {"ok": False, "detail": "disabled"}
+            # Disabled channels use ok=None (JSON null) matching contract/api.md.
+            results[name] = {"ok": None, "detail": "disabled"}
             continue
         if dry_run:
             print(f"[dry-run:{name}] Subject: {subject}", flush=True)
@@ -226,8 +224,8 @@ def notify(
         else:
             results[name] = _run_channel_with_retry(sender_map[name], retries=retries)
 
-    # Remember this alert for cooldown if at least one channel succeeded.
-    if any(res.get("ok") for res in results.values()):
+    # Remember this alert for cooldown only if at least one channel actually succeeded.
+    if any(res.get("ok") is True for res in results.values()):
         _COOLDOWN_STATE["last_time"] = now
         _COOLDOWN_STATE["last_level"] = level_key
 

@@ -50,13 +50,14 @@ def main() -> int:
         dry_run=args.dry_run,
     )
     print("Result:", json.dumps(result, indent=2))
-    ok_any = any(v.get("ok") for v in result.values() if isinstance(v, dict))
-    cooldown_skipped = any(
-        "cooldown" in str(v.get("detail", ""))
+    # Disabled channels have ok=None and are not treated as failures.
+    ok_any = any(v.get("ok") is True for v in result.values() if isinstance(v, dict))
+    any_failed = any(
+        v.get("ok") is False and "cooldown" not in str(v.get("detail", ""))
         for v in result.values()
         if isinstance(v, dict)
     )
-    return 0 if (ok_any or cooldown_skipped) else 1
+    return 1 if (any_failed and not ok_any) else 0
 
 
 if __name__ == "__main__":
