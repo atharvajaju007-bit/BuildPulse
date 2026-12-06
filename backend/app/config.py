@@ -129,6 +129,7 @@ class AppConfig:
     stale_check_interval_s: float
     stuck_window_packets: int
     feature_windows_s: tuple[int, ...]
+    ml_models_dir: Path
     expected_sensors: dict[str, bool]
     sensor_ranges: dict[str, SensorRange]
     stub_mode: bool
@@ -223,6 +224,7 @@ def load_config(config_path: Path | None = None) -> AppConfig:
         stale_check_interval_s=float(t.get("stale_check_interval_s", 1.0)),
         stuck_window_packets=int(t["stuck_window_packets"]),
         feature_windows_s=tuple(int(w) for w in raw.get("features", {}).get("windows_s", (30, 300, 1800))),
+        ml_models_dir=_resolve_path(repo_root, str(raw.get("ml", {}).get("models_dir", "ml/models"))),
         expected_sensors={k: bool(v) for k, v in raw["expected_sensors"].items()},
         sensor_ranges={
             k: SensorRange(float(b["min"]), float(b["max"]))

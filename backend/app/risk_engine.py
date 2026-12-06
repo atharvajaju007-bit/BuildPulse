@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 from typing import Any, Callable, Mapping, Sequence
 
 from .config import RiskConfig, RiskSensorConfig
-from .features import compute_features
+from .features import compute_features, compute_rolling_features
 
 LEVEL_ORDER: dict[str, int] = {"Safe": 0, "Moderate": 1, "High": 2, "Critical": 3}
 ESSENTIAL_HEALTH_KEY: dict[str, str] = {"gas": "mq2"}
@@ -348,12 +348,16 @@ class RiskPipeline:
         risk_cfg: RiskConfig,
         clock: Callable[[], float] = time.time,
         on_result: Callable[[dict[str, Any]], None] | None = None,
+        feature_windows_s: tuple[int, ...] = (30, 300, 1800),
+        ml_advisor: Any = None,
     ) -> None:
         self.storage = storage
         self.node_id = node_id
         self.risk_cfg = risk_cfg
         self._clock = clock
         self.on_result = on_result
+        self.feature_windows_s = feature_windows_s
+        self.ml_advisor = ml_advisor
         self.state = RiskState()
         self.recent_rows: deque[dict[str, Any]] = deque(maxlen=1000)
         self.latest_vision: dict[str, Any] | None = None
@@ -405,12 +409,17 @@ class RiskPipeline:
         effective_health = dict(health_map)
         if effective_health.get("laser") != "not_fitted":
             effective_health["laser"] = laser_health
-        feats = compute_features(list(self.recent_rows), baseline, self.risk_cfg.correlation.trend_window_s, now=now)
+        trend_w = self.risk_cfg.correlation.trend_window_s
+        windows = tuple(dict.fromkeys((*self.feature_windows_s, trend_w)))
+        rolling = compute_rolling_features(list(self.recent_rows), baseline, windows, now=now)
+        feats = rolling[trend_w]
         result, self.state = evaluate_risk(
             self.node_id, packet, vision_for_eval, feats, effective_health, baseline, self.risk_cfg,
             self.state, node_online=node_online, last_live_age_s=last_live_age_s,
             rows=list(self.recent_rows), ml_output=ml_output, clock=self._clock,
         )
+        if ml_output is None and self.ml_advisor is not None:
+            result["ml"] = self.ml_advisor.advise(rolling, result["level"])
         result["recv_ts"] = now
         self.latest_result = result
         self._last_recorded_level = result["level"]

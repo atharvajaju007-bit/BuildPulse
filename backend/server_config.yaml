@@ -39,6 +39,9 @@ timing:
 features:
   windows_s: [30, 300, 1800]
 
+ml:
+  models_dir: ml/models
+
 expected_sensors: {rain: true, soil: true, water: true, mq2: true, dht: true, mpu: true, piezo: false}
 
 sensor_ranges:
