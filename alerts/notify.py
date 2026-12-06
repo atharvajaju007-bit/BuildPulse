@@ -141,16 +141,21 @@ def _send_sms(subject: str, body: str, timeout_s: float) -> None:
     client.messages.create(body=f"{subject} - {body}", from_=from_num, to=to_num)
 
 
+CHANNEL_NAMES = ("telegram", "email", "sms")
+
+
 def _run_channel_with_retry(send_fn, retries: int) -> dict:
-    """Call one channel sender and retry once if it fails."""
-    last_error = ""
+    """Call one channel sender and retry once if it fails (never leaks secrets)."""
+    last_error_type = "UnknownError"
     for _ in range(1 + retries):
+        start = time.monotonic()
         try:
             send_fn()
-            return {"ok": True}
-        except Exception as exc:  # noqa: BLE001 - isolate any channel error
-            last_error = str(exc)
-    return {"ok": False, "error": last_error}
+            elapsed = time.monotonic() - start
+            return {"ok": True, "detail": f"sent in {elapsed:.1f} s"}
+        except Exception as exc:  # noqa: BLE001 - isolate error and keep only type name
+            last_error_type = type(exc).__name__
+    return {"ok": False, "detail": last_error_type}
 
 
 def notify(
@@ -162,11 +167,7 @@ def notify(
     channel_overrides: dict | None = None,
     now_fn=time.monotonic,
 ) -> dict:
-    """Send an alert to all enabled channels while enforcing cooldown and retries.
-
-    Returns a dictionary per channel, e.g. {"telegram": {"ok": True}, ...},
-    or {"skipped": True, "reason": "..."} if blocked by cooldown.
-    """
+    """Send an alert to telegram, email, and sms returning {channel: {ok, detail}}."""
     load_dotenv()
     cfg = load_alerts_config(config_path)
     cooldown_s = float(cfg.get("cooldown_s", 120))
@@ -176,11 +177,22 @@ def notify(
     display_level = _normalize_level(level)
     level_key = display_level.lower()
     now = now_fn()
+    channels_cfg = cfg.get("channels", {})
 
     skip_reason = _should_skip_cooldown(level_key, cooldown_s, now)
     if skip_reason is not None:
         print(f"[cooldown] Skipped {display_level} alert: {skip_reason}", flush=True)
-        return {"skipped": True, "reason": skip_reason, "level": display_level}
+        return {
+            ch: {
+                "ok": False,
+                "detail": (
+                    f"skipped for cooldown ({skip_reason})"
+                    if channels_cfg.get(ch, {}).get("enabled", False)
+                    else "disabled"
+                ),
+            }
+            for ch in CHANNEL_NAMES
+        }
 
     templates = cfg.get("templates", {})
     subject = templates.get("subject", "[BuildPulse {level}] {title}").format(
@@ -190,37 +202,29 @@ def notify(
         level=display_level, title=title, details=details
     ).strip()
 
-    channels_cfg = cfg.get("channels", {})
     overrides = channel_overrides or {}
-
-    # Build a uniform list of enabled (name, sender_callable) pairs.
-    enabled_senders = []
-    if channels_cfg.get("telegram", {}).get("enabled", False):
-        enabled_senders.append(
-            ("telegram", overrides.get("telegram") or (lambda: _send_telegram(subject, body, timeout_s)))
-        )
-    if channels_cfg.get("email", {}).get("enabled", False):
-        email_cfg = channels_cfg.get("email", {})
-        enabled_senders.append(
-            ("email", overrides.get("email") or (lambda: _send_email(subject, body, email_cfg, timeout_s)))
-        )
-    if channels_cfg.get("sms", {}).get("enabled", False):
-        enabled_senders.append(
-            ("sms", overrides.get("sms") or (lambda: _send_sms(subject, body, timeout_s)))
-        )
+    email_cfg = channels_cfg.get("email", {})
+    sender_map = {
+        "telegram": overrides.get("telegram") or (lambda: _send_telegram(subject, body, timeout_s)),
+        "email": overrides.get("email") or (lambda: _send_email(subject, body, email_cfg, timeout_s)),
+        "sms": overrides.get("sms") or (lambda: _send_sms(subject, body, timeout_s)),
+    }
 
     results: dict[str, dict] = {}
-    for name, sender in enabled_senders:
+    for name in CHANNEL_NAMES:
+        if not channels_cfg.get(name, {}).get("enabled", False):
+            results[name] = {"ok": False, "detail": "disabled"}
+            continue
         if dry_run:
             print(f"[dry-run:{name}] Subject: {subject}", flush=True)
             print(f"[dry-run:{name}] Body:\n{body}\n", flush=True)
             if name in overrides:
                 # Allow dry-run tests to simulate a single channel failure cleanly.
-                results[name] = _run_channel_with_retry(sender, retries=retries)
+                results[name] = _run_channel_with_retry(sender_map[name], retries=retries)
             else:
-                results[name] = {"ok": True, "dry_run": True}
+                results[name] = {"ok": True, "detail": "dry_run"}
         else:
-            results[name] = _run_channel_with_retry(sender, retries=retries)
+            results[name] = _run_channel_with_retry(sender_map[name], retries=retries)
 
     # Remember this alert for cooldown if at least one channel succeeded.
     if any(res.get("ok") for res in results.values()):

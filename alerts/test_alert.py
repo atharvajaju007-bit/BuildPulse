@@ -50,9 +50,13 @@ def main() -> int:
         dry_run=args.dry_run,
     )
     print("Result:", json.dumps(result, indent=2))
-    if result.get("skipped") or any(v.get("ok") for v in result.values() if isinstance(v, dict)):
-        return 0
-    return 1
+    ok_any = any(v.get("ok") for v in result.values() if isinstance(v, dict))
+    cooldown_skipped = any(
+        "cooldown" in str(v.get("detail", ""))
+        for v in result.values()
+        if isinstance(v, dict)
+    )
+    return 0 if (ok_any or cooldown_skipped) else 1
 
 
 if __name__ == "__main__":
