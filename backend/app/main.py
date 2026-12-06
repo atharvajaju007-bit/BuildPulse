@@ -7,7 +7,7 @@ import time
 from contextlib import asynccontextmanager
 from typing import Any, Callable
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, Header, HTTPException, Query
 
 from .api_queries import (
     build_alerts_response,
@@ -16,6 +16,7 @@ from .api_queries import (
     build_latest_response,
 )
 from .baselines import get_active_baseline
+from .commands import CommandManager, WaitFn, default_wait
 from .config import AppConfig, load_config
 from .mqtt_client import BuildPulseMqttClient
 from .storage import StorageManager
@@ -25,11 +26,22 @@ def create_app(
     config: AppConfig | None = None,
     clock: Callable[[], float] = time.time,
     start_mqtt: bool = True,
+    wait_fn: WaitFn = default_wait,
 ) -> FastAPI:
     """Create and configure the FastAPI application instance."""
     cfg = config or load_config()
     storage = StorageManager(cfg.db_path)
     mqtt_client = BuildPulseMqttClient(cfg, clock=clock, storage=storage)
+    def _on_command_ack(cmd_payload: dict[str, Any], ack: dict[str, Any]) -> None:
+        if cmd_payload.get("cmd") == "laser" and ack.get("ok") is True and mqtt_client.risk_pipeline is not None:
+            mqtt_client.risk_pipeline.set_laser_enabled(bool(cmd_payload.get("value")))
+
+    command_manager = CommandManager(
+        cfg, storage, publish_fn=mqtt_client.publish_cmd,
+        is_connected_fn=mqtt_client.is_connected, clock=clock, wait_fn=wait_fn,
+        on_command_ack=_on_command_ack,
+    )
+    mqtt_client.on_ack_callback = command_manager.on_ack
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -47,6 +59,7 @@ def create_app(
     fastapi_app.state.config = cfg
     fastapi_app.state.mqtt_client = mqtt_client
     fastapi_app.state.storage = storage
+    fastapi_app.state.command_manager = command_manager
 
     def _load_stub(filename: str) -> dict[str, Any]:
         return json.loads((cfg.stub_dir / filename).read_text(encoding="utf-8"))
@@ -89,6 +102,14 @@ def create_app(
         if cfg.stub_mode:
             return _load_stub("baseline.json")
         raise HTTPException(status_code=404, detail="No stable baseline available")
+
+    @fastapi_app.post("/api/cmd")
+    def post_cmd(
+        body: dict[str, Any],
+        authorization: str | None = Header(default=None),
+        x_api_key: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        return command_manager.send_command(body, authorization=authorization, api_key=x_api_key)
 
     return fastapi_app
 

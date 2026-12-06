@@ -353,7 +353,12 @@ class RiskPipeline:
         self.latest_packet: dict[str, Any] | None = None
         self.latest_packet_ts: float | None = None
         self.latest_result: dict[str, Any] | None = None
+        self.laser_disabled: bool = False
         self._last_recorded_level: str | None = None
+
+    def set_laser_enabled(self, enabled: bool) -> None:
+        """Mark laser disabled/enabled based on command acks."""
+        self.laser_disabled = not enabled
 
     def update_vision(self, vision_pkt: dict[str, Any], recv_ts: float) -> None:
         """Record latest vision payload and its receive timestamp."""
@@ -361,7 +366,9 @@ class RiskPipeline:
         self.latest_vision_ts = float(recv_ts)
 
     def fresh_vision(self, now: float) -> tuple[dict[str, Any] | None, str]:
-        """Return (vision_for_scoring, laser_health); stale or dot_found=False never scores."""
+        """Return (vision_for_scoring, laser_health); stale, disabled, or dot_found=False never scores."""
+        if self.laser_disabled:
+            return None, "not_fitted"
         if self.latest_vision is None or self.latest_vision_ts is None:
             return None, "stale"
         if (now - self.latest_vision_ts) > self.risk_cfg.max_live_age_s:

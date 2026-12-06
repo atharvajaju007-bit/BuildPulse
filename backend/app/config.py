@@ -97,6 +97,23 @@ class RiskConfig:
 
 
 @dataclass(frozen=True)
+class CommandConfig:
+    """Command dispatch, retry, auth, and ack timeout settings."""
+
+    ack_timeout_s: float
+    max_retries: int
+    id_prefix: str
+    id_start: int
+    late_ack_window: int
+    auth_token_env: str
+    protected_commands: tuple[str, ...]
+    require_auth: bool
+    cmd_schema_path: Path
+    ack_schema_path: Path
+    auth_token: str | None = None
+
+
+@dataclass(frozen=True)
 class AppConfig:
     """Top-level backend configuration loaded from server_config.yaml."""
 
@@ -120,6 +137,7 @@ class AppConfig:
     history_max_minutes: int
     history_max_points: int
     alerts_default_limit: int
+    commands: CommandConfig
     risk: RiskConfig
 
 
@@ -133,7 +151,20 @@ def load_config(config_path: Path | None = None) -> AppConfig:
     repo_root = find_repo_root()
     cfg_file = config_path or (repo_root / "backend" / "server_config.yaml")
     raw: dict[str, Any] = yaml.safe_load(cfg_file.read_text(encoding="utf-8"))
-    m, t, a, r = raw["mqtt"], raw["timing"], raw["api"], raw["risk"]
+    m, t, a, r, c = raw["mqtt"], raw["timing"], raw["api"], raw["risk"], raw["commands"]
+    v = raw["validation"]
+    cmd_cfg = CommandConfig(
+        ack_timeout_s=float(c["ack_timeout_s"]),
+        max_retries=int(c["max_retries"]),
+        id_prefix=str(c["id_prefix"]),
+        id_start=int(c["id_start"]),
+        late_ack_window=int(c.get("late_ack_window", 64)),
+        auth_token_env=str(c.get("auth_token_env", "BUILDPULSE_CMD_TOKEN")),
+        protected_commands=tuple(str(x) for x in c.get("protected_commands", ("rebaseline", "mode", "laser"))),
+        require_auth=bool(c.get("require_auth", True)),
+        cmd_schema_path=_resolve_path(repo_root, str(v["cmd_schema"])),
+        ack_schema_path=_resolve_path(repo_root, str(v["ack_schema"])),
+    )
     cutoffs, corr, hyst, ovr = r["level_cutoffs"], r["correlation"], r["hysteresis"], r["overrides"]
     risk_cfg = RiskConfig(
         max_live_age_s=float(r["max_live_age_s"]),
@@ -203,5 +234,6 @@ def load_config(config_path: Path | None = None) -> AppConfig:
         history_max_minutes=int(a["history_max_minutes"]),
         history_max_points=int(a.get("history_max_points", 720)),
         alerts_default_limit=int(a["alerts_default_limit"]),
+        commands=cmd_cfg,
         risk=risk_cfg,
     )

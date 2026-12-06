@@ -73,6 +73,8 @@ def _latest_vision(
     else:
         return None, "stale"
 
+    if pipe is not None and pipe.laser_disabled:
+        return vision_obj, "not_fitted"
     if age_s > max_age_s:
         return vision_obj, "stale"
     return vision_obj, ("ok" if dot_found else "fault")

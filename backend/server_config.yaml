@@ -17,6 +17,18 @@ validation:
   telemetry_schema: contract/schema.json
   vision_schema: contract/schemas/vision.schema.json
   baseline_schema: contract/schemas/baseline.schema.json
+  cmd_schema: contract/schemas/cmd.schema.json
+  ack_schema: contract/schemas/ack.schema.json
+
+commands:
+  ack_timeout_s: 5.0
+  max_retries: 1
+  id_prefix: c-
+  id_start: 101
+  late_ack_window: 64
+  auth_token_env: BUILDPULSE_CMD_TOKEN
+  protected_commands: [rebaseline, mode, laser]
+  require_auth: true
 
 timing:
   telemetry_interval_s: 2.5
