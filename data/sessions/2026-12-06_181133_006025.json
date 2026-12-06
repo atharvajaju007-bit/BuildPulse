@@ -1,0 +1,29 @@
+{
+  "operator": "Atharva",
+  "date": "2026-12-06",
+  "session_id": "181133_006025",
+  "mode": "serial:COM9",
+  "hardware_state": "bench_test",
+  "notes": "Guided step soil_moist: Place the soil probe into damp/moist soil.",
+  "csv_file": "2026-12-06_181133_006025.csv",
+  "started_at": "2026-12-06T18:11:33",
+  "data_source": "real",
+  "sensors_missing": [
+    "mpu"
+  ],
+  "label_changes": [
+    {
+      "ts": 1796560893.007,
+      "label": "soil_moist"
+    },
+    {
+      "ts": 1796560959.74,
+      "label": "soil_moist_recovery"
+    }
+  ],
+  "aborted": false,
+  "ended_at": "2026-12-06T18:15:43",
+  "saved_rows": 100,
+  "skipped_lines": 0,
+  "last_label": "soil_moist_recovery"
+}

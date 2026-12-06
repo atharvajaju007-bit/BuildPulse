@@ -1,0 +1,25 @@
+{
+  "operator": "Atharva",
+  "date": "2026-12-06",
+  "session_id": "170835_761869",
+  "mode": "serial:COM9",
+  "hardware_state": "bench_test",
+  "notes": "Guided step healthy: Healthy baseline soak (30+ continuous minutes). Do NOT touch the rig.",
+  "csv_file": "2026-12-06_170835_761869.csv",
+  "started_at": "2026-12-06T17:08:35",
+  "data_source": "real",
+  "sensors_missing": [
+    "mpu"
+  ],
+  "label_changes": [
+    {
+      "ts": 1796557115.763,
+      "label": "healthy"
+    }
+  ],
+  "aborted": false,
+  "ended_at": "2026-12-06T17:39:45",
+  "saved_rows": 748,
+  "skipped_lines": 0,
+  "last_label": "healthy"
+}

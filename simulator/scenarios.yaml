@@ -1,0 +1,130 @@
+# BuildPulse FF-180 scenario definitions (all numbers and curves live here).
+# NOTE: Expected levels in ground_truth.csv are DRAFT values and must be
+# reviewed and agreed with Atharva before final labeling or model training.
+
+defaults:
+  schema_version: 1
+  node_id: "pillar1"
+  fw: "0.1.0"
+  topic: "buildpulse/pillar1/telemetry"
+
+  # Calibration direction for rain and soil moisture ADC counts:
+  # -1 means "getting wet lowers the ADC reading" (typical resistive sensor).
+  # +1 means "getting wet raises the ADC reading".
+  wet_direction: -1
+
+  adc_min: 0
+  adc_max: 4095
+
+  # Real hardware state: MPU6050 and piezo are not fitted yet by default.
+  mpu_fitted: false
+  piezo_fitted: false
+
+  # Essential sensors (rain, soil, water, mq2 = gas) and minimum healthy count.
+  # FAULT occurs only when fewer than essential_min_ok (3) of these 4 are ok.
+  essential_sensors: ["rain", "soil", "water", "mq2"]
+  essential_min_ok: 3
+
+  # Healthy baseline values from section 3.3 of the BuildPulse plan.
+  # Note: mpu/piezo values below are used only when mpu_fitted/piezo_fitted is true.
+  baseline:
+    rain_raw: 3100
+    soil_raw: 2400
+    water_raw: 0
+    mq2_raw: 1500
+    temp_c: 28.4
+    humidity: 55.2
+    tilt_x_deg: 0.0
+    tilt_y_deg: 0.0
+    vib_g: 0.01
+    piezo_peak: 120
+    piezo_bursts: 0
+
+  # Small random jitter added on each sample so seeded runs look realistic.
+  noise:
+    rain_raw: 12.0
+    soil_raw: 10.0
+    water_raw: 2.0
+    mq2_raw: 8.0
+    temp_c: 0.08
+    humidity: 0.25
+    tilt_x_deg: 0.03
+    tilt_y_deg: 0.03
+    vib_g: 0.004
+
+scenarios:
+  healthy:
+    description: "All fitted sensors near baseline with small seeded noise."
+    mode: "normal"
+    local_alert: false
+    expected_level: "Safe"
+
+  rain_to_tilt:
+    description: "Normal for 2 min, then rain wets soil over ~5 min, then tilt ramps to ~3 deg."
+    mpu_fitted: true
+    mode: "normal"
+    water_rises: false
+    normal_end_s: 120.0
+    rain_start_s: 120.0
+    rain_ramp_s: 60.0
+    rain_delta: 1600.0
+    soil_start_s: 150.0
+    soil_ramp_s: 300.0
+    soil_delta: 1200.0
+    water_start_s: 180.0
+    water_ramp_s: 180.0
+    water_delta: 900.0
+    tilt_start_s: 240.0
+    tilt_ramp_s: 180.0
+    tilt_x_target: 3.0
+    tilt_y_target: 1.2
+    vib_increase: 0.05
+    alert_start_s: 270.0
+    levels:
+      normal: "Safe"
+      rain: "Moderate"
+      soil_wet: "High"
+      tilt_alert: "Critical"
+
+  earthquake:
+    description: "Sudden vibration burst plus permanent tilt step in earthquake mode."
+    mpu_fitted: true
+    event_start_s: 5.0
+    burst_duration_s: 4.0
+    burst_vib_g: 0.85
+    post_vib_g: 0.04
+    tilt_x_step_deg: 2.6
+    tilt_y_step_deg: -1.1
+    pre_mode: "normal"
+    event_mode: "earthquake"
+    pre_level: "Safe"
+    event_level: "Critical"
+
+  gas_leak:
+    description: "MQ-2 gas sensor reading rises quickly from baseline."
+    mode: "normal"
+    leak_start_s: 4.0
+    leak_ramp_s: 12.0
+    mq2_target: 3400.0
+    thresholds:
+      moderate_mq2: 2000.0
+      high_mq2: 2500.0
+      critical_mq2: 3000.0
+      alert_mq2: 2500.0
+
+  sensor_fault:
+    description: "Listed sensors stop reporting (null values) with ok set to false."
+    fault_start_s: 4.0
+    fault_sensors: ["dht"]
+    pre_mode: "normal"
+    fault_mode: "fault"
+    pre_level: "Safe"
+    remaining_level: "Safe"
+
+  wifi_gap:
+    description: "Stops publishing for 30 seconds (NO DATA after 10 s), then resumes with seq continuing."
+    mode: "normal"
+    gap_start_s: 5.0
+    gap_duration_s: 30.0
+    stale_after_s: 10.0
+    expected_level: "Safe"

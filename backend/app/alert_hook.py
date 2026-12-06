@@ -145,8 +145,21 @@ class AlertHook:
             channels = call_fut.result(timeout=self.provider_timeout_s)
             if not isinstance(channels, dict):
                 raise ValueError("notify returned non-dict channel map")
-            self._last_error = None
-            self.mode = self._base_mode
+            non_disabled = [v for v in channels.values() if isinstance(v, dict) and v.get("ok") is not None]
+            failures = [
+                f"{name}: {v.get('detail')}"
+                for name, v in channels.items()
+                if isinstance(v, dict)
+                and v.get("ok") is False
+                and "cooldown" not in str(v.get("detail", "")).lower()
+                and "skipped" not in str(v.get("detail", "")).lower()
+            ]
+            if non_disabled and failures and not any(v.get("ok") is True for v in non_disabled):
+                self._last_error = "; ".join(failures)
+                self.mode = "failing"
+            else:
+                self._last_error = None
+                self.mode = self._base_mode
         except FuturesTimeoutError:
             call_fut.cancel()
             msg = f"provider timeout after {self.provider_timeout_s}s"

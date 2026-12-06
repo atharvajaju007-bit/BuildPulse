@@ -8,6 +8,7 @@ import threading
 import types
 from dataclasses import replace
 
+import pytest
 from fastapi.testclient import TestClient
 
 from backend.app.alert_hook import AlertHook, resolve_notify_fn
@@ -158,3 +159,38 @@ def test_resolve_notify_switches_automatically_when_alerts_module_exists(monkeyp
     fake_mod.notify = _real_notify  # type: ignore[attr-defined]
     monkeypatch.setitem(sys.modules, "alerts", fake_mod)
     assert resolve_notify_fn() is _real_notify
+
+
+def test_real_alerts_notify_channel_failures_report_failing_and_cooldown_does_not(tmp_path, monkeypatch) -> None:
+    alerts_notify = pytest.importorskip("alerts.notify")
+    alerts_notify.reset_cooldown()
+    cfg = replace(load_config(), db_path=tmp_path / "b8_real.db")
+    storage = StorageManager(cfg.db_path)
+    storage.start()
+    try:
+        # Missing credentials in alerts.notify returns ok=False without raising; AlertHook surfaces failing.
+        monkeypatch.setattr(alerts_notify, "load_dotenv", lambda: False)
+        for key in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "EMAIL_ADDRESS", "EMAIL_APP_PASSWORD", "EMAIL_TO"):
+            monkeypatch.delenv(key, raising=False)
+
+        hook = AlertHook(storage, clock=lambda: 8000.0)
+        assert hook.status_report()["mode"] == "enabled"
+        hook.on_risk_result({"level": "Critical", "risk_index": 90.0, "rules_fired": []})
+        hook.flush()
+        status = hook.status_report()
+        assert status["mode"] == "failing"
+        assert "ValueError" in str(status["last_error"])
+
+        # Cooldown skip returned cleanly by alerts.notify stays enabled once succeeded.
+        hook._notify = lambda lvl, title, details: {
+            "telegram": {"ok": False, "detail": "skipped for cooldown (110s remaining)"},
+            "email": {"ok": False, "detail": "skipped for cooldown (110s remaining)"},
+            "sms": {"ok": None, "detail": "disabled"},
+        }
+        hook.on_risk_result({"level": "High", "risk_index": 65.0, "rules_fired": []})
+        hook.flush()
+        assert hook.status_report()["mode"] == "enabled"
+        hook.close()
+    finally:
+        alerts_notify.reset_cooldown()
+        storage.stop()

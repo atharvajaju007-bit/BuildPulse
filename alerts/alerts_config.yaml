@@ -1,0 +1,27 @@
+# BuildPulse FF-180 alert settings (channels, cooldown, and message text).
+
+# Minimum seconds to wait before sending the same (or lower) alert level again.
+cooldown_s: 120
+
+# Network timeout per attempt (seconds) and how many retries after a failure.
+timeout_s: 5
+retries: 1
+
+channels:
+  telegram:
+    enabled: true
+  email:
+    enabled: true
+    smtp_host: "smtp.gmail.com"
+    smtp_port: 587
+  sms:
+    # Optional Twilio SMS channel (off by default; needs twilio package).
+    enabled: false
+
+templates:
+  subject: "[BuildPulse {level}] {title}"
+  body: |
+    BuildPulse FF-180 Alert
+    Level: {level}
+    Title: {title}
+    Details: {details}
