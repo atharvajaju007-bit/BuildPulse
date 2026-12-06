@@ -5,7 +5,7 @@
 - At least **3 independent sessions** for every state intended for training (separate session files).
 
 ## What Is Present
-- Total non-aborted session files scanned: **11**
+- Total non-aborted session files scanned: **15**
 - Qualifying `healthy` 30+ min sessions: **1 / 3** (2026-12-06_170835_761869.csv)
 
 | State Label | Independent Sessions | Total Minutes | Status vs Min (3) |
@@ -16,15 +16,15 @@
 | `load_switch` | 1 | 1.12 | NEED 2 MORE |
 | `rain_dry` | 1 | 1.21 | NEED 2 MORE |
 | `rain_wet` | 1 | 1.12 | NEED 2 MORE |
-| `shake` | 0 | 0.00 | BLOCKED (missing/broken: mpu) |
+| `shake` | 0 | 0.00 | BLOCKED (missing/broken: mpu, piezo) |
 | `soil_air` | 1 | 1.08 | NEED 2 MORE |
 | `soil_dry` | 1 | 1.12 | NEED 2 MORE |
 | `soil_moist` | 1 | 1.12 | NEED 2 MORE |
-| `tap_test` | 0 | 0.00 | BLOCKED (missing/broken: mpu) |
-| `tilt_0p5` | 0 | 0.00 | BLOCKED (missing/broken: mpu) |
-| `tilt_1` | 0 | 0.00 | BLOCKED (missing/broken: mpu) |
-| `tilt_2` | 0 | 0.00 | BLOCKED (missing/broken: mpu) |
-| `tilt_5` | 0 | 0.00 | BLOCKED (missing/broken: mpu) |
+| `tap_test` | 0 | 0.00 | BLOCKED (missing/broken: mpu, piezo) |
+| `tilt_0p5` | 1 | 1.12 | BLOCKED (missing/broken: mpu) |
+| `tilt_1` | 1 | 1.12 | BLOCKED (missing/broken: mpu) |
+| `tilt_2` | 1 | 1.12 | BLOCKED (missing/broken: mpu) |
+| `tilt_5` | 1 | 1.12 | BLOCKED (missing/broken: mpu) |
 | `water_0` | 0 | 0.00 | NEED 3 MORE |
 | `water_high` | 1 | 1.12 | NEED 2 MORE |
 | `water_low` | 1 | 1.12 | NEED 2 MORE |
@@ -46,8 +46,8 @@
 - `wifi_off`: have 0/3 session(s), need 3 more.
 
 ## Blocked States (Non-Working Sensors)
-- `shake`: blocked by non-working sensor(s) `mpu`
-- `tap_test`: blocked by non-working sensor(s) `mpu`
+- `shake`: blocked by non-working sensor(s) `mpu, piezo`
+- `tap_test`: blocked by non-working sensor(s) `mpu, piezo`
 - `tilt_0p5`: blocked by non-working sensor(s) `mpu`
 - `tilt_1`: blocked by non-working sensor(s) `mpu`
 - `tilt_2`: blocked by non-working sensor(s) `mpu`

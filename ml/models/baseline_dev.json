@@ -41,16 +41,16 @@
       "mad": 0.0
     },
     "tilt_x_deg": {
-      "median": 0.0,
-      "mad": 0.03
+      "median": -4.06,
+      "mad": 0.39
     },
     "tilt_y_deg": {
-      "median": 0.0,
-      "mad": 0.03
+      "median": 77.9,
+      "mad": 0.37
     },
     "vib_g": {
       "median": 0.01,
-      "mad": 0.004
+      "mad": 0.002
     }
   }
 }

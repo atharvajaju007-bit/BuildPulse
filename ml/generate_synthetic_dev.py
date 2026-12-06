@@ -10,6 +10,7 @@ from __future__ import annotations
 import csv
 import json
 import random
+import statistics
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -44,13 +45,45 @@ SYNTHETIC_PLAN: dict[str, int] = {
     "load_switch": 2,
     "gas_clean": 2,
     "gas_test": 2,
-    "tilt_0p5": 3,
-    "tilt_1": 3,
-    "tilt_2": 3,
-    "tilt_5": 3,
+    "tilt_0p5": 2,
+    "tilt_1": 2,
+    "tilt_2": 2,
+    "tilt_5": 2,
     "tap_test": 3,
     "shake": 3,
 }
+
+
+def _compute_real_mpu_rest_fallback(sessions_dir: Path) -> dict[str, dict[str, float]]:
+    """Derive resting MPU6050 baseline from real *_recovery rows where ok_mpu=True."""
+    tx, ty, vg = [], [], []
+    for path in sorted(sessions_dir.glob("2026*.csv")):
+        if "_aborted" in path.stem:
+            continue
+        with path.open("r", encoding="utf-8", errors="replace", newline="") as handle:
+            for row in csv.DictReader(handle):
+                if (row.get("ok_mpu") or "").strip().lower() not in {"true", "1"}:
+                    continue
+                if not (row.get("label") or "").strip().endswith("_recovery"):
+                    continue
+                try:
+                    tx.append(float(row["tilt_x_deg"]))
+                    ty.append(float(row["tilt_y_deg"]))
+                    vg.append(float(row["vib_g"]))
+                except (KeyError, TypeError, ValueError):
+                    continue
+    if not tx:
+        return {
+            "tilt_x_deg": {"median": 0.0, "mad": 0.03},
+            "tilt_y_deg": {"median": 0.0, "mad": 0.03},
+            "vib_g": {"median": 0.01, "mad": 0.004},
+        }
+    mx, my, mv = statistics.median(tx), statistics.median(ty), statistics.median(vg)
+    return {
+        "tilt_x_deg": {"median": round(mx, 4), "mad": round(max(0.03, statistics.median([abs(v - mx) for v in tx])), 4)},
+        "tilt_y_deg": {"median": round(my, 4), "mad": round(max(0.03, statistics.median([abs(v - my) for v in ty])), 4)},
+        "vib_g": {"median": round(mv, 4), "mad": round(max(0.002, statistics.median([abs(v - mv) for v in vg])), 4)},
+    }
 
 
 def _synth_row(
@@ -70,10 +103,14 @@ def _synth_row(
     piezo_p = int(round(max(0, base_sensors.get("piezo_peak", {}).get("median", 0) + abs(rng.gauss(0, 2)))))
     piezo_b = 0
 
+    base_tx = base_sensors.get("tilt_x_deg", {}).get("median", 0.0)
+    base_ty = base_sensors.get("tilt_y_deg", {}).get("median", 0.0)
+    base_vib = base_sensors.get("vib_g", {}).get("median", 0.01)
+
     ok_mpu = state_label in ("tilt_0p5", "tilt_1", "tilt_2", "tilt_5", "tap_test", "shake")
-    tx = round(rng.gauss(0.0, 0.03), 2) if ok_mpu else ""
-    ty = round(rng.gauss(0.0, 0.03), 2) if ok_mpu else ""
-    vib = round(max(0.0, 0.01 + rng.gauss(0, 0.004)), 3) if ok_mpu else ""
+    tx = round(base_tx + rng.gauss(0.0, 0.12), 2) if ok_mpu else ""
+    ty = round(base_ty + rng.gauss(0.0, 0.12), 2) if ok_mpu else ""
+    vib = round(max(0.0, base_vib + rng.gauss(0, 0.003)), 3) if ok_mpu else ""
     mode = "normal"
     local_alert = False
 
@@ -91,23 +128,23 @@ def _synth_row(
     elif state_label == "gas_test":
         mq2 = int(round(min(4095, base_sensors["mq2"]["median"] + 2300 + rng.gauss(0, 60))))
     elif state_label == "tilt_0p5":
-        tx = round(0.55 + rng.gauss(0, 0.03), 2)
+        tx = round(base_tx + 0.55 + rng.gauss(0, 0.08), 2)
     elif state_label == "tilt_1":
-        tx = round(1.10 + rng.gauss(0, 0.04), 2)
+        tx = round(base_tx + 1.10 + rng.gauss(0, 0.10), 2)
     elif state_label == "tilt_2":
-        tx = round(2.20 + rng.gauss(0, 0.05), 2)
-        ty = round(0.80 + rng.gauss(0, 0.04), 2)
+        tx = round(base_tx + 2.20 + rng.gauss(0, 0.12), 2)
+        ty = round(base_ty + 0.80 + rng.gauss(0, 0.10), 2)
     elif state_label == "tilt_5":
-        tx = round(5.10 + rng.gauss(0, 0.08), 2)
-        ty = round(1.60 + rng.gauss(0, 0.06), 2)
+        tx = round(base_tx - 5.10 + rng.gauss(0, 0.18), 2)
+        ty = round(base_ty - 2.60 + rng.gauss(0, 0.15), 2)
         local_alert = True
     elif state_label == "tap_test":
         piezo_p = int(round(1200 + abs(rng.gauss(0, 150))))
         piezo_b = 4
-        vib = round(0.08 + abs(rng.gauss(0, 0.015)), 3)
+        vib = round(base_vib + 0.08 + abs(rng.gauss(0, 0.015)), 3)
     elif state_label == "shake":
-        vib = round(0.55 + abs(rng.gauss(0, 0.08)), 3)
-        tx = round(2.70 + rng.gauss(0, 0.15), 2)
+        vib = round(base_vib + 0.55 + abs(rng.gauss(0, 0.08)), 3)
+        tx = round(base_tx + 2.70 + rng.gauss(0, 0.25), 2)
         piezo_p = int(round(2400 + abs(rng.gauss(0, 200))))
         piezo_b = 12
         mode = "earthquake"
@@ -160,15 +197,14 @@ def _synth_row(
 def generate_all(out_dir: Path, real_healthy_csv: Path, seed: int = 42) -> tuple[list[Path], Path]:
     """Generate baseline_dev.json + segregated SYNTHETIC_*.csv files in out_dir."""
     out_dir.mkdir(parents=True, exist_ok=True)
+    for old_syn in out_dir.glob("SYNTHETIC_*.csv"):
+        old_syn.unlink()
+    mpu_rest = _compute_real_mpu_rest_fallback(real_healthy_csv.parent)
     dev_base = compute_baseline_from_csv(
         real_healthy_csv,
         node_id="pillar1",
         only_label="healthy",
-        include_mpu_fallback={
-            "tilt_x_deg": {"median": 0.0, "mad": 0.03},
-            "tilt_y_deg": {"median": 0.0, "mad": 0.03},
-            "vib_g": {"median": 0.01, "mad": 0.004},
-        },
+        include_mpu_fallback=mpu_rest,
     )
     models_dir = _REPO_ROOT / "ml" / "models"
     models_dir.mkdir(parents=True, exist_ok=True)
