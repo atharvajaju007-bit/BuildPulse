@@ -203,3 +203,44 @@ def test_anomaly_only_mode_rf_only_mode_and_inference_exceptions(tmp_path, caplo
     assert vec["w30_piezo_peak_avail"] == 0.0
     assert vec["w30_rain_raw_avail"] == 1.0
     assert vibration_rms_without_gravity([1.0, 1.0, 1.0]) == 0.0
+
+
+def test_real_p7_state_mapping_recovery_exclusion_and_ok_mpu_false_nulls(tmp_path) -> None:
+    """Verify P7 state_level_map mapping, *_recovery/buffered/soil_air exclusions, and ok_mpu=False nulls."""
+    from ml.common import map_label_to_level
+    from ml.train_models import extract_session_dataset
+
+    assert map_label_to_level("healthy") == "Safe"
+    assert map_label_to_level("rain_wet") == "Moderate"
+    assert map_label_to_level("gas_test") == "High"
+    assert map_label_to_level("tilt_5") == "Critical"
+    assert map_label_to_level("rain_wet_recovery") is None
+    assert map_label_to_level("transition") is None
+    assert map_label_to_level("unlabeled") is None
+    assert map_label_to_level("soil_air") is None
+    assert map_label_to_level("soil_air", include_soil_air=True) == "Safe"
+
+    cfg = load_config()
+    base = _baseline(cfg)
+    p7_csv = tmp_path / "p7_real_like.csv"
+    rows = [
+        {"seq": 0, "ts": 0, "recv_ts": 1000.0, "uptime_ms": 2500, "rain_raw": 4095, "soil_raw": 4095, "water_raw": 335, "mq2_raw": 655, "temp_c": 29.7, "humidity": 60.8, "tilt_x_deg": 99.0, "tilt_y_deg": "", "vib_g": "", "piezo_peak": 0, "piezo_bursts": 0, "ok_rain": True, "ok_soil": True, "ok_water": True, "ok_mq2": True, "ok_dht": True, "ok_mpu": False, "ok_piezo": True, "mode": "normal", "local_alert": False, "fw": "0.1.0", "buffered": "", "label": "healthy"},
+        {"seq": 1, "ts": 0, "recv_ts": 1002.5, "uptime_ms": 5000, "rain_raw": 1900, "soil_raw": 4095, "water_raw": 335, "mq2_raw": 655, "temp_c": 29.7, "humidity": 60.8, "tilt_x_deg": "", "tilt_y_deg": "", "vib_g": "", "piezo_peak": 0, "piezo_bursts": 0, "ok_rain": True, "ok_soil": True, "ok_water": True, "ok_mq2": True, "ok_dht": True, "ok_mpu": False, "ok_piezo": True, "mode": "normal", "local_alert": False, "fw": "0.1.0", "buffered": "", "label": "rain_wet"},
+        {"seq": 2, "ts": 0, "recv_ts": 1005.0, "uptime_ms": 7500, "rain_raw": 3500, "soil_raw": 4095, "water_raw": 335, "mq2_raw": 655, "temp_c": 29.7, "humidity": 60.8, "tilt_x_deg": "", "tilt_y_deg": "", "vib_g": "", "piezo_peak": 0, "piezo_bursts": 0, "ok_rain": True, "ok_soil": True, "ok_water": True, "ok_mq2": True, "ok_dht": True, "ok_mpu": False, "ok_piezo": True, "mode": "normal", "local_alert": False, "fw": "0.1.0", "buffered": "", "label": "rain_wet_recovery"},
+        {"seq": 3, "ts": 0, "recv_ts": 1007.5, "uptime_ms": 10000, "rain_raw": 3500, "soil_raw": 4095, "water_raw": 335, "mq2_raw": 655, "temp_c": 29.7, "humidity": 60.8, "tilt_x_deg": "", "tilt_y_deg": "", "vib_g": "", "piezo_peak": 0, "piezo_bursts": 0, "ok_rain": True, "ok_soil": True, "ok_water": True, "ok_mq2": True, "ok_dht": True, "ok_mpu": False, "ok_piezo": True, "mode": "normal", "local_alert": False, "fw": "0.1.0", "buffered": "True", "label": "healthy"},
+        {"seq": 4, "ts": 0, "recv_ts": 1010.0, "uptime_ms": 12500, "rain_raw": 4095, "soil_raw": 4095, "water_raw": 335, "mq2_raw": 655, "temp_c": 29.7, "humidity": 60.8, "tilt_x_deg": "", "tilt_y_deg": "", "vib_g": "", "piezo_peak": 0, "piezo_bursts": 0, "ok_rain": True, "ok_soil": True, "ok_water": True, "ok_mq2": True, "ok_dht": True, "ok_mpu": False, "ok_piezo": True, "mode": "normal", "local_alert": False, "fw": "0.1.0", "buffered": "", "label": "soil_air"},
+    ]
+    with p7_csv.open("w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
+        w.writeheader()
+        w.writerows(rows)
+
+    X, y, _, feat_names, fstats = extract_session_dataset([p7_csv], base, cfg.feature_windows_s, cfg.node_id)
+    assert y == ["Safe", "Moderate"]  # recovery, buffered, and soil_air excluded
+    assert fstats["excluded_buffered"] == 1
+    assert fstats["excluded_non_gt_labels"] == 2
+    # Even though tilt_x_deg=99.0 in row 0, ok_mpu=False must keep tilt unavailable (avail=0.0, median=NaN)
+    row0 = dict(zip(feat_names, X[0]))
+    assert row0["w30_tilt_x_deg_avail"] == 0.0
+    assert row0["w30_tilt_x_deg_median"] != row0["w30_tilt_x_deg_median"]  # NaN
+    assert row0["w30_rain_raw_avail"] == 1.0

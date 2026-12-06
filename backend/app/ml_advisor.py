@@ -218,6 +218,8 @@ class MlAdvisor:
             "reason": self.status_reason,
             "has_anomaly_model": self._anomaly_model is not None,
             "has_level_model": self._level_model is not None,
+            "data_source": self.metadata.get("data_source", "unknown"),
+            "production_ready": bool(self.metadata.get("production_ready", False)),
         }
 
     def advise(

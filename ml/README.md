@@ -68,3 +68,16 @@ cd backend; python -m app.replay ..\data\sessions\s1.csv --speed 10 --baseline-j
 In `backend/server_config.yaml`:
 - Enable: `ml.enabled: true` (with valid artifacts in `ml.models_dir`).
 - Disable (rules-only): set `ml.enabled: false` (or remove/omit artifacts in `ml/models/`).
+
+## 7. Real Sessions (`data/sessions/`), Synthetic Dev Gap-Fill, and Production Retraining
+- **Strict Real-Only Rule for `data/sessions/`:** `data/sessions/` holds only real ESP32 hardware sessions indexed in `data/sessions/MANIFEST.csv`. Synthetic sessions are never placed inside `data/sessions/`.
+- **Segregated Dev Gap-Fill (`ml/synthetic_dev_sessions/`):** While real MPU6050 sessions (`tilt_*`, `tap_test`, `shake`), `water_0`, `wifi_off`, and repeat runs (`2/3` & `3/3`) are pending hardware collection, `ml/generate_synthetic_dev.py` generates `SYNTHETIC_*.csv` dev files and `ml/models/baseline_dev.json` (`calibrated_h1: false`). Models trained on mixed real + synthetic data record `data_source: "mixed_real_and_synthetic_dev"` and `production_ready: false` in `ml/models/metadata.json` and `MlAdvisor.status_report()`.
+- **Physical State Label Mapping:** Physical labels from real bench CSVs map to 4-class severity (`Safe`, `Moderate`, `High`, `Critical`) via `PHYSICAL_STATE_LEVEL_MAP` in `ml/common.py` (following `docs/state_level_map.md`). `unlabeled`, `transition`, `*_recovery`, `soil_air` (unless `--include-soil-air`), and `buffered=True` packets are excluded from ground-truth training and evaluation.
+- **Production Retraining (once all real sessions + H1 baseline arrive):**
+```powershell
+# Re-train on real-only sessions with an exported H1 baseline:
+.\.venv\Scripts\python.exe ml\train_models.py data\sessions\2026*.csv --baseline-json path\to\exported_h1_baseline.json --out-dir ml\models
+# Evaluate on real-only sessions:
+.\.venv\Scripts\python.exe ml\evaluate.py data\sessions\2026*.csv --baseline-json path\to\exported_h1_baseline.json --models-dir ml\models --out docs\accuracy_log.md
+```
+

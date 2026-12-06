@@ -16,7 +16,7 @@ if str(_REPO_ROOT) not in sys.path:
 from backend.app.config import load_config
 from backend.app.ml_advisor import MlAdvisor
 from backend.app.replay import replay_csv
-from ml.common import ALERT_CLASSES, CLASSES, write_accuracy_snippet
+from ml.common import ALERT_CLASSES, CLASSES, map_label_to_level, write_accuracy_snippet
 
 
 def _compute_metrics_from_preds(
@@ -101,11 +101,16 @@ def score_session(
     *,
     skipped_invalid: int = 0,
     session_name: str = "session",
+    include_soil_air: bool = False,
 ) -> dict[str, Any]:
     """Compute separate rule-based, ML classifier, and ML anomaly metrics for one session."""
-    labeled = [item for item in timeline if item.get("label") in CLASSES]
+    labeled: list[dict[str, Any]] = []
+    for item in timeline:
+        mapped = map_label_to_level(item.get("label"), include_soil_air=include_soil_air)
+        if mapped in CLASSES:
+            labeled.append(dict(item, label=mapped, raw_label=item.get("label")))
     if not labeled:
-        raise ValueError("Session contains no labeled rows matching Safe/Moderate/High/Critical")
+        raise ValueError("Session contains no labeled rows matching docs/state_level_map.md or Safe/Moderate/High/Critical")
 
     unlabeled = len(timeline) - len(labeled)
     rule_metrics = _compute_metrics_from_preds(labeled, lambda r: r.get("level"))
