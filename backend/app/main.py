@@ -9,11 +9,12 @@ from typing import Any, Callable
 
 from fastapi import FastAPI, HTTPException, Query
 
+from .baselines import get_active_baseline
 from .config import AppConfig, load_config
 from .mqtt_client import BuildPulseMqttClient
 from .storage import StorageManager
 
-STUB_ENDPOINTS = (("/api/latest", "latest.json"), ("/api/explain", "explain.json"), ("/api/baseline", "baseline.json"))
+STUB_ENDPOINTS = (("/api/latest", "latest.json"), ("/api/explain", "explain.json"))
 
 
 def create_app(config: AppConfig | None = None, clock: Callable[[], float] = time.time, start_mqtt: bool = True) -> FastAPI:
@@ -61,6 +62,15 @@ def create_app(config: AppConfig | None = None, clock: Callable[[], float] = tim
     @fastapi_app.get("/api/alerts")
     def get_alerts(limit: int = Query(default=cfg.alerts_default_limit, ge=1)) -> dict[str, Any]:
         return _load_stub("alerts.json")
+
+    @fastapi_app.get("/api/baseline")
+    def get_baseline() -> dict[str, Any]:
+        active = get_active_baseline(storage, cfg.node_id, clock=clock)
+        if active is not None:
+            return active
+        if cfg.stub_mode:
+            return _load_stub("baseline.json")
+        raise HTTPException(status_code=404, detail="No stable baseline available")
 
     return fastapi_app
 
