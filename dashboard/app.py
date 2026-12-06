@@ -42,13 +42,13 @@ MOCK_STATE_FILES = {
     },
 }
 
-# Plain banner colors for each BuildPulse risk/health level.
+# Exact level colors defined in contract/api.md (green, yellow, orange, red, purple, grey).
 LEVEL_STYLES = {
     "Safe": {"bg": "#2e7d32", "fg": "#ffffff"},
-    "Moderate": {"bg": "#f9a825", "fg": "#111111"},
+    "Moderate": {"bg": "#fbc02d", "fg": "#111111"},
     "High": {"bg": "#ef6c00", "fg": "#ffffff"},
     "Critical": {"bg": "#c62828", "fg": "#ffffff"},
-    "FAULT": {"bg": "#4a148c", "fg": "#ffffff"},
+    "FAULT": {"bg": "#6a1b9a", "fg": "#ffffff"},
     "NO DATA": {"bg": "#616161", "fg": "#ffffff"},
 }
 
@@ -68,7 +68,7 @@ def get_runtime_mode() -> tuple[bool, str]:
 
 
 def resolve_banner_level(latest: dict) -> str:
-    """Enforce NO DATA and FAULT safety rules so Safe is never shown wrongly."""
+    """Enforce NO DATA and FAULT safety rules so Safe is never shown when blind."""
     age_s = latest.get("last_packet_age_s")
     node_online = latest.get("node_online")
     raw_level = str(latest.get("level") or "NO DATA")
@@ -88,10 +88,17 @@ def format_sensor_value(value: object, unit: str) -> str:
     return f"{value} {unit}".strip()
 
 
+def format_or_na(value: object, suffix: str = "") -> str:
+    """Return 'n/a' when a field is missing or null."""
+    if value is None:
+        return "n/a"
+    return f"{value}{suffix}"
+
+
 def format_epoch(ts: object) -> str:
-    """Turn a UTC epoch second timestamp into a readable HH:MM:SS string."""
+    """Turn a UTC epoch second timestamp into a readable UTC string."""
     if ts is None:
-        return "N/A"
+        return "n/a"
     return datetime.fromtimestamp(float(ts), tz=timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
 
 
@@ -132,23 +139,23 @@ def fetch_dashboard_data(is_mock: bool, api_url: str, mock_key: str) -> tuple[di
             resp.raise_for_status()
             data[key] = resp.json()
         except (requests.RequestException, ValueError) as exc:
-            return {}, f"API error calling {url}: {exc}"
+            return {}, f"API error calling {url}: {type(exc).__name__}"
     return data, None
 
 
-def render_banner(latest: dict, baseline_data: dict) -> None:
-    """Render the top status banner with level color, risk index, confidence, and baseline age."""
+def render_banner(latest: dict, baseline_data: dict) -> str:
+    """Render the top banner with level color, risk index, confidence, and baseline age."""
     level = resolve_banner_level(latest)
     style = LEVEL_STYLES.get(level, LEVEL_STYLES["NO DATA"])
 
     risk = latest.get("risk_index")
-    risk_text = "N/A" if (risk is None or level in ("NO DATA", "FAULT")) else f"{risk:.2f}"
+    risk_text = "n/a" if (risk is None or level in ("NO DATA", "FAULT")) else f"{risk:.2f}"
     confidence = latest.get("confidence")
-    conf_text = "N/A" if confidence is None else f"{confidence * 100:.0f}%"
+    conf_text = "n/a" if confidence is None else f"{confidence * 100:.0f}%"
 
-    latest_base = latest.get("baseline") or {}
-    base_age = latest_base.get("age_s", baseline_data.get("age_s"))
-    base_age_text = "N/A" if base_age is None else f"{float(base_age):.1f} s"
+    latest_base = latest.get("baseline") if isinstance(latest.get("baseline"), dict) else {}
+    base_age = latest_base.get("age_s", baseline_data.get("age_s") if isinstance(baseline_data, dict) else None)
+    base_age_text = "n/a" if base_age is None else f"{float(base_age):.1f} s"
     reason = latest.get("reason")
     reason_line = f"<div style='margin-top:6px;font-size:14px;'>Reason: {reason}</div>" if reason else ""
 
@@ -167,21 +174,79 @@ def render_banner(latest: dict, baseline_data: dict) -> None:
         """,
         unsafe_allow_html=True,
     )
+    return level
 
 
-def render_node_status(latest: dict, baseline_data: dict) -> None:
+def render_node_status(latest: dict) -> None:
     """Show whether the ESP32 node is online, last packet age, and active mode."""
     st.subheader("Node Status")
     online = latest.get("node_online")
     age_s = latest.get("last_packet_age_s")
     packet = latest.get("packet") or {}
-    base_info = latest.get("baseline") or baseline_data or {}
 
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Node State", "Online" if online else "Offline")
-    c2.metric("Last Packet Age", "N/A" if age_s is None else f"{age_s:.1f} s")
-    c3.metric("Device Mode", str(packet.get("mode", "N/A")))
-    c4.metric("Baseline Stable", str(base_info.get("stable", "N/A")))
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Node State", "Online" if online else ("Offline" if online is False else "n/a"))
+    c2.metric("Last Packet Age", "n/a" if age_s is None else f"{age_s:.1f} s")
+    c3.metric("Device Mode", str(packet.get("mode") or "n/a"))
+
+
+def render_extra_panels(latest: dict, baseline_data: dict, banner_level: str) -> None:
+    """Render Vision, Baseline, and ML Review panels from /api/latest and /api/baseline."""
+    col_vis, col_base, col_ml = st.columns(3)
+
+    with col_vis:
+        st.subheader("Vision (Laser Dot)")
+        vision = latest.get("vision")
+        if not isinstance(vision, dict):
+            st.info("n/a")
+        else:
+            dot_found = vision.get("dot_found")
+            if dot_found is False:
+                st.warning("dot_found: **no dot**")
+            elif dot_found is True:
+                st.success("dot_found: **True**")
+            else:
+                st.write("dot_found: n/a")
+
+            st.write(
+                f"dx_mm: `{format_or_na(vision.get('dx_mm'))}` | "
+                f"dy_mm: `{format_or_na(vision.get('dy_mm'))}`"
+            )
+            st.write(
+                f"tilt_est_deg: `{format_or_na(vision.get('tilt_est_deg'), '°')}` | "
+                f"confidence: `{format_or_na(vision.get('confidence'))}`"
+            )
+
+    with col_base:
+        st.subheader("Baseline")
+        latest_base = latest.get("baseline") if isinstance(latest.get("baseline"), dict) else {}
+        base_src = baseline_data if isinstance(baseline_data, dict) else {}
+        age_s = latest_base.get("age_s", base_src.get("age_s"))
+        stable = latest_base.get("stable", base_src.get("stable"))
+        n_samples = base_src.get("n_samples")
+        age_text = "n/a" if age_s is None else f"{float(age_s):.1f} s"
+        st.metric("Baseline Age", age_text)
+        st.write(f"Stable: `{format_or_na(stable)}` | Samples: `{format_or_na(n_samples)}`")
+
+    with col_ml:
+        st.subheader("ML Review")
+        ml = latest.get("ml")
+        if not isinstance(ml, dict):
+            st.info("n/a")
+        else:
+            ml_level = ml.get("level")
+            agrees = ml.get("agrees")
+            review = ml.get("review")
+            score = ml.get("anomaly_score")
+            needs_review = (ml_level is not None and ml_level != banner_level) or (agrees is False) or (review is True)
+            if needs_review:
+                st.warning("ML Badge: **review** (ML disagrees with rule level)")
+            else:
+                st.success("ML Badge: **ok** (agrees with rule level)")
+            st.write(
+                f"ml_level: `{format_or_na(ml_level)}` | "
+                f"anomaly_score: `{format_or_na(score)}`"
+            )
 
 
 def render_sensor_cards(latest: dict, history: dict) -> None:
@@ -196,7 +261,6 @@ def render_sensor_cards(latest: dict, history: dict) -> None:
         hist_df["time"] = pd.to_datetime(hist_df["t"], unit="s", utc=True)
         hist_df = hist_df.set_index("time")
 
-    # Sensor definitions mapped directly from contract/api.md and schema.json.
     sensor_specs = [
         ("rain", "Rain", packet.get("rain_raw"), "ADC", "rain_raw"),
         ("soil", "Soil Moisture", packet.get("soil_raw"), "ADC", "soil_raw"),
@@ -206,7 +270,7 @@ def render_sensor_cards(latest: dict, history: dict) -> None:
         ("dht", "Humidity", packet.get("humidity"), "%", "humidity"),
         ("mpu", "Tilt X / Vibration", packet.get("tilt_x_deg"), "°", "tilt_x_deg"),
         ("piezo", "Piezo Peak", packet.get("piezo_peak"), "ADC", None),
-        ("laser", "Laser Tilt Est.", vision.get("tilt_est_deg") if vision else None, "°", None),
+        ("laser", "Laser Tilt Est.", vision.get("tilt_est_deg") if isinstance(vision, dict) else None, "°", None),
     ]
 
     cols = st.columns(3)
@@ -263,7 +327,7 @@ def render_explain_panel(explain: dict) -> None:
     else:
         st.info("No contribution breakdown available.")
 
-    bonus = explain.get("bonus_points", 0.0)
+    bonus = explain.get("bonus_points", "n/a")
     st.caption(f"Correlation bonus points: {bonus}")
 
     rules = explain.get("rules_fired") or []
@@ -318,20 +382,22 @@ def handle_command(is_mock: bool, api_url: str, payload: dict) -> None:
         if body.get("timeout"):
             st.warning("Command timed out waiting for ESP32 ack.")
         else:
-            st.success("Command acknowledged by ESP32.")
+            ack = body.get("ack") or {}
+            detail = ack.get("detail", "ok")
+            st.success(f"Command ack received (ok={ack.get('ok')}, detail={detail}).")
         st.json(body)
     except (requests.RequestException, ValueError) as exc:
-        st.error(f"Failed to send command to {api_url}/api/cmd: {exc}")
+        st.error(f"Failed to send command to {api_url}/api/cmd: {type(exc).__name__}")
 
 
 def render_command_panel(is_mock: bool, api_url: str) -> None:
-    """Render re-baseline, earthquake mode toggle, and buzzer test controls."""
+    """Render re-baseline (typed CONFIRM), mode switch, buzzer test, and laser toggle."""
     st.subheader("Device Commands")
-    col1, col2, col3 = st.columns(3)
+    col1, col2, col3, col4 = st.columns(4)
 
     with col1:
-        sure = st.checkbox("I am sure (re-baseline)", key="confirm_rebaseline")
-        if st.button("Re-baseline", disabled=not sure, key="btn_rebaseline"):
+        confirm_text = st.text_input("Type CONFIRM to re-baseline", key="confirm_rebaseline_text")
+        if st.button("Re-baseline", disabled=(confirm_text != "CONFIRM"), key="btn_rebaseline"):
             st.session_state["last_cmd_payload"] = {"cmd": "rebaseline", "token": "CONFIRM"}
 
     with col2:
@@ -344,6 +410,11 @@ def render_command_panel(is_mock: bool, api_url: str) -> None:
         st.write("")
         if st.button("Buzzer Test", key="btn_buzzer"):
             st.session_state["last_cmd_payload"] = {"cmd": "buzzer_test"}
+
+    with col4:
+        laser_state = st.radio("Laser", ["On", "Off"], horizontal=True, key="laser_state")
+        if st.button("Set Laser", key="btn_laser"):
+            st.session_state["last_cmd_payload"] = {"cmd": "laser", "value": laser_state == "On"}
 
     pending = st.session_state.pop("last_cmd_payload", None)
     if pending is not None:
@@ -364,8 +435,10 @@ def render_live_dashboard(is_mock: bool, api_url: str, mock_key: str) -> None:
     alerts_data = data["alerts"]
     baseline_data = data["baseline"]
 
-    render_banner(latest, baseline_data)
-    render_node_status(latest, baseline_data)
+    banner_level = render_banner(latest, baseline_data)
+    render_node_status(latest)
+    st.divider()
+    render_extra_panels(latest, baseline_data, banner_level)
     st.divider()
     render_sensor_cards(latest, history)
     st.divider()
