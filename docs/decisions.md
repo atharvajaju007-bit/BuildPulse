@@ -9,3 +9,4 @@ One line each, newest at the bottom.
 - 2026-12-06: Added `httpx2` to `requirements/parth.txt` for FastAPI/Starlette `TestClient`, and added `GET /health` plus `api.stub_mode` in `backend/server_config.yaml` so the dashboard can integrate before B7.
 - 2026-12-06: AlertHook dispatches `alerts.notify` off-thread only on committed level transitions and persists failures to `alerts` so packet processing never blocks.
 - 2026-12-06: `tools/import_csv.py` enforces strict types, 7 `ok_*` flags, non-blank `session_id`, and `unlabeled`/`transition`/`buffered` exclusion from `labels` in bounded-memory streaming passes via `StorageManager.run_transaction` (with cancel/unknown timeout outcomes).
+- 2026-12-06: `alerts.notify()` cooldown skips keep `ok: false` with `"skipped for cooldown (...)"` in `detail` (leaving `ok: null` exclusively for disabled channels), and `AlertHook` treats `"skipped"`/`"cooldown"` details as healthy non-failures.
