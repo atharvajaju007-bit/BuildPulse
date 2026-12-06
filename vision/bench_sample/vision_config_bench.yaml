@@ -1,0 +1,44 @@
+schema_version: 1
+node_id: pillar1
+camera_index: 0
+laser_color: red
+brightness_threshold: 190
+min_dot_area: 15
+max_dot_area: 5000
+hsv_ranges:
+  red:
+  - lower:
+    - 0
+    - 60
+    - 190
+    upper:
+    - 12
+    - 255
+    - 255
+  - lower:
+    - 168
+    - 60
+    - 190
+    upper:
+    - 180
+    - 255
+    - 255
+  green:
+  - lower:
+    - 35
+    - 100
+    - 200
+    upper:
+    - 85
+    - 255
+    - 255
+calibrated: true
+mm_per_px: 0.510204
+L_mm: 1530.0
+reference_x0: 185.5
+reference_y0: 301.89
+publish_interval_s: 1.0
+broker:
+  host: localhost
+  port: 1883
+  topic: buildpulse/pillar1/vision

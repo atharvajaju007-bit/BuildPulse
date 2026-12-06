@@ -2240,3 +2240,12 @@
   - Dry `rain_raw=4095` and `soil_raw=4095` stay pinned at exact 12-bit ADC rail `4095` for 20+ consecutive packets while `water_raw`/`mq2_raw`/`temp_c` jitter slightly, triggering `detect_stuck_sensors` `FAULT` on 729 / 748 packets (`MlAdvisor` properly abstains during `FAULT`). Needs firmware/rules resolution before production release.
 - **Development Model Metadata (`ml/models/metadata.json`):** `IsolationForest + RandomForestClassifier` trained on 14 real sessions + 40 segregated `ml/synthetic_dev_sessions/SYNTHETIC_*.csv` runs (`1,940` ground-truth rows kept out of `2,576`, `data_source: "mixed_real_and_synthetic_dev"`, `production_ready: false`, `baseline_calibrated_h1: false`, `sklearn_version: "1.9.1"`).
 
+
+### 2026-12-06 — P6 Vision Laser Tracker Bench Trial (`vision/bench_sample/combined_bench_aligned.mp4`)
+- **Setup:** Red laser (`GPIO18`) at measured `L_mm = 1530.0 mm` (`153 cm`), `vision_config_bench.yaml` (`mm_per_px = 0.510204` across `-5 cm..+5 cm` / `196 px`, `reference_x0 = 185.5`, `reference_y0 = 301.89`, tuned red HSV `S >= 60, V >= 190`, `brightness_threshold = 190`).
+- **Results (`vision/laser_tool.py`, all 580 frames schema-validated against `contract/schemas/vision.schema.json`):**
+  - `0 mm` (`154` frames): `153/154` detected, `mean_dx = +0.05 mm` (std `0.55 mm`), `mean_dy = +0.16 mm`, `mean_tilt = +0.0018 deg`, `mean_conf = 0.671`.
+  - `+10 mm` (`128` frames): `128/128` detected, `mean_dx = +11.11 mm` (error `+1.11 mm`, std `0.38 mm`), `mean_dy = -1.24 mm`, `mean_tilt = +0.4159 deg` (expected `+0.3745 deg`), `mean_conf = 0.754`.
+  - `+20 mm` (`170` frames): `170/170` detected, `mean_dx = +18.56 mm` (error `-1.44 mm`, std `0.24 mm`), `mean_dy = -2.59 mm`, `mean_tilt = +0.6950 deg` (expected `+0.7489 deg`), `mean_conf = 0.791`.
+  - `blocked` (`128` frames): `dot_found = False` in `128/128` frames (`0` false positives).
+- **Gap vs planned trials:** Intermediate `+1 / +2 / +5 mm` segments were not separately captured in these 4 clips. Raw uncropped clips also contained a bright red soda can in the lower foreground that triggered false detections under placeholder `S >= 120`; `combined_bench_aligned.mp4` crops to the graph paper and aligns inter-clip camera shifts.
