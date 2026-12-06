@@ -33,7 +33,7 @@ def test_load_config_works_from_any_cwd(monkeypatch, tmp_path) -> None:
     assert (cfg.mqtt.host, cfg.mqtt.port) == ("localhost", 1883)
     assert (cfg.telemetry_interval_s, cfg.stale_intervals, cfg.stuck_window_packets) == (2.5, 3, 20)
     assert cfg.db_path == cfg.repo_root / "data" / "db" / "buildpulse.db"
-    assert cfg.expected_sensors == {"rain": True, "soil": True, "water": True, "mq2": True, "dht": True, "mpu": False, "piezo": False}
+    assert cfg.expected_sensors == {"rain": True, "soil": True, "water": True, "mq2": True, "dht": True, "mpu": True, "piezo": False}
     assert (cfg.sensor_ranges["rain_raw"].min_val, cfg.sensor_ranges["rain_raw"].max_val) == (0, 4095)
 
 

@@ -82,6 +82,14 @@ INSERT INTO alerts (ts, level, title, channels_json, result_json)
 VALUES (?, ?, ?, ?, ?)
 """
 
+_COMMAND_ACK_UPDATE_SQL = """
+UPDATE commands
+SET ack_json = ?
+WHERE id = (
+ SELECT id FROM commands WHERE json_extract(cmd_json, '$.id') = ? ORDER BY id DESC LIMIT 1
+)
+"""
+
 
 class StorageManager:
     """Single-writer-thread SQLite storage manager using WAL mode."""
@@ -210,6 +218,22 @@ class StorageManager:
             _ALERT_SQL,
             (float(ts), level, title, json.dumps(channels, separators=(",", ":")), json.dumps({"details": details}, separators=(",", ":"))),
         ))
+
+    def update_command_ack(self, cmd_id: str, ack_json: str) -> None:
+        """Update the stored ack_json for a previously timed-out command ID."""
+        self._queue.put((_COMMAND_ACK_UPDATE_SQL, (ack_json, cmd_id)))
+
+    def max_command_id_num(self, prefix: str) -> int | None:
+        """Return the highest numeric command ID suffix stored in commands, if any."""
+        rows = self.query("SELECT json_extract(cmd_json, '$.id') AS cmd_id FROM commands")
+        nums: list[int] = []
+        for row in rows:
+            cid = row["cmd_id"]
+            if isinstance(cid, str) and cid.startswith(prefix):
+                suffix = cid[len(prefix):]
+                if suffix.isdigit():
+                    nums.append(int(suffix))
+        return max(nums) if nums else None
 
     def query(self, sql: str, params: tuple[Any, ...] = ()) -> list[sqlite3.Row]:
         """Execute a read query on a short-lived WAL connection."""

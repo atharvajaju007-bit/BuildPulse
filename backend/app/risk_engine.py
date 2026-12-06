@@ -327,8 +327,10 @@ def evaluate_risk(
         }, RiskState()
 
     core = evaluate_risk_core(node_id, ts_val, packet, vision, features, health_map, baseline, risk_cfg, rows=rows, now=now)
-    ovr_level, ovr_rules = evaluate_hard_overrides(core["level"], packet, health_map, baseline, risk_cfg)
-    final_level, next_state = apply_hysteresis(ovr_level, float(core["risk_index"]), prev_state, risk_cfg)
+    hyst_level, next_state = apply_hysteresis(core["level"], float(core["risk_index"]), prev_state, risk_cfg)
+    final_level, ovr_rules = evaluate_hard_overrides(hyst_level, packet, health_map, baseline, risk_cfg)
+    if LEVEL_ORDER[final_level] > LEVEL_ORDER[hyst_level]:
+        next_state = RiskState(level=final_level)
     core["level"] = final_level
     core["reason"] = None
     core["rules_fired"] = core["rules_fired"] + ovr_rules
@@ -355,7 +357,33 @@ class RiskPipeline:
         self.state = RiskState()
         self.recent_rows: deque[dict[str, Any]] = deque(maxlen=1000)
         self.latest_vision: dict[str, Any] | None = None
+        self.latest_vision_ts: float | None = None
+        self.latest_packet: dict[str, Any] | None = None
+        self.latest_packet_ts: float | None = None
         self.latest_result: dict[str, Any] | None = None
+        self.laser_disabled: bool = False
+        self._last_recorded_level: str | None = None
+
+    def set_laser_enabled(self, enabled: bool) -> None:
+        """Mark laser disabled/enabled based on command acks."""
+        self.laser_disabled = not enabled
+
+    def update_vision(self, vision_pkt: dict[str, Any], recv_ts: float) -> None:
+        """Record latest vision payload and its receive timestamp."""
+        self.latest_vision = vision_pkt
+        self.latest_vision_ts = float(recv_ts)
+
+    def fresh_vision(self, now: float) -> tuple[dict[str, Any] | None, str]:
+        """Return (vision_for_scoring, laser_health); stale, disabled, or dot_found=False never scores."""
+        if self.laser_disabled:
+            return None, "not_fitted"
+        if self.latest_vision is None or self.latest_vision_ts is None:
+            return None, "stale"
+        if (now - self.latest_vision_ts) > self.risk_cfg.max_live_age_s:
+            return None, "stale"
+        if not self.latest_vision.get("dot_found", False):
+            return None, "fault"
+        return self.latest_vision, "ok"
 
     def on_live_telemetry(
         self,
@@ -369,19 +397,50 @@ class RiskPipeline:
     ) -> dict[str, Any]:
         """Evaluate risk on a live packet (never buffered) and persist to risk_events."""
         now = float(self._clock())
+        self.latest_packet = packet
+        self.latest_packet_ts = now
         row = dict(packet, recv_ts=now)
         self.recent_rows.append(row)
+        vision_for_eval, laser_health = self.fresh_vision(now)
+        effective_health = dict(health_map)
+        if effective_health.get("laser") != "not_fitted":
+            effective_health["laser"] = laser_health
         feats = compute_features(list(self.recent_rows), baseline, self.risk_cfg.correlation.trend_window_s, now=now)
         result, self.state = evaluate_risk(
-            self.node_id, packet, self.latest_vision, feats, health_map, baseline, self.risk_cfg,
+            self.node_id, packet, vision_for_eval, feats, effective_health, baseline, self.risk_cfg,
             self.state, node_online=node_online, last_live_age_s=last_live_age_s,
             rows=list(self.recent_rows), ml_output=ml_output, clock=self._clock,
         )
+        result["recv_ts"] = now
         self.latest_result = result
+        self._last_recorded_level = result["level"]
         self.storage.enqueue_risk_event(
             now, result["risk_index"], result["level"], result["confidence"],
             result["contributions"], result["rules_fired"], result.get("ml"),
         )
         if self.on_result is not None:
             self.on_result(result)
+        return result
+
+    def check_no_data(self, validator, last_live_age_s: float | None) -> dict[str, Any] | None:
+        """Record a NO DATA risk event once when the node transitions offline or stale."""
+        is_stale = (
+            not validator.is_online()
+            or last_live_age_s is None
+            or last_live_age_s > self.risk_cfg.max_live_age_s
+        )
+        if not is_stale or self._last_recorded_level == "NO DATA":
+            return None
+        now = float(self._clock())
+        result, self.state = evaluate_risk(
+            self.node_id, self.latest_packet, None, {}, validator.current_health(),
+            None, self.risk_cfg, self.state, node_online=False, last_live_age_s=last_live_age_s,
+            clock=self._clock,
+        )
+        result["recv_ts"] = now
+        self.latest_result = result
+        self._last_recorded_level = "NO DATA"
+        self.storage.enqueue_risk_event(
+            now, None, "NO DATA", 0.0, [], [], None,
+        )
         return result
