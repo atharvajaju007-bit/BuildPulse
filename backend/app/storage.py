@@ -72,6 +72,11 @@ INSERT INTO risk_events (
 ) VALUES (?, ?, ?, ?, ?, ?, ?)
 """
 
+_COMMAND_SQL = """
+INSERT INTO commands (ts, cmd_json, ack_json)
+VALUES (?, ?, ?)
+"""
+
 
 class StorageManager:
     """Single-writer-thread SQLite storage manager using WAL mode."""
@@ -189,6 +194,10 @@ class StorageManager:
             json.dumps(ml_output, separators=(",", ":")) if ml_output is not None else None,
         )
         self._queue.put((_RISK_EVENT_SQL, params))
+
+    def enqueue_command(self, ts: float, cmd_json: str, ack_json: str | None) -> None:
+        """Queue a sent command and its ack (or None on timeout)."""
+        self._queue.put((_COMMAND_SQL, (float(ts), cmd_json, ack_json)))
 
     def query(self, sql: str, params: tuple[Any, ...] = ()) -> list[sqlite3.Row]:
         """Execute a read query on a short-lived WAL connection."""

@@ -51,6 +51,7 @@ class BuildPulseMqttClient:
         self._packets_rejected = 0
         self._last_packet_ts: float | None = None
         self._started = False
+        self.on_ack_callback: Callable[[bytes], None] | None = None
 
         self.client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=config.mqtt.client_id)
         self.client.reconnect_delay_set(
@@ -76,6 +77,23 @@ class BuildPulseMqttClient:
     @property
     def status_topic(self) -> str:
         return f"{self.config.mqtt.topic_prefix}/{self.config.node_id}/status"
+
+    @property
+    def cmd_topic(self) -> str:
+        return f"{self.config.mqtt.topic_prefix}/{self.config.node_id}/cmd"
+
+    @property
+    def ack_topic(self) -> str:
+        return f"{self.config.mqtt.topic_prefix}/{self.config.node_id}/ack"
+
+    def is_connected(self) -> bool:
+        """Return current MQTT broker connection state."""
+        with self._lock:
+            return self._connected
+
+    def publish_cmd(self, payload_json: str) -> None:
+        """Publish a command at QoS 1 and never retained."""
+        self.client.publish(self.cmd_topic, payload_json, qos=1, retain=False)
 
     def subscribed_topics(self) -> list[str]:
         prefix = f"{self.config.mqtt.topic_prefix}/{self.config.node_id}"
@@ -143,6 +161,10 @@ class BuildPulseMqttClient:
     def _dispatch_message(self, topic: str, payload: bytes, payload_text: str, now: float) -> tuple[bool, bool]:
         if topic == self.status_topic:
             self.validator.set_status(payload_text)
+            return False, False
+        if topic == self.ack_topic:
+            if self.on_ack_callback is not None:
+                self.on_ack_callback(payload)
             return False, False
         if topic == self.telemetry_topic:
             result = self.validator.process_telemetry(payload)
