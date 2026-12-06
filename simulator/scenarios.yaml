@@ -20,6 +20,11 @@ defaults:
   mpu_fitted: false
   piezo_fitted: false
 
+  # Essential sensors (rain, soil, water, mq2 = gas) and minimum healthy count.
+  # FAULT occurs only when fewer than essential_min_ok (3) of these 4 are ok.
+  essential_sensors: ["rain", "soil", "water", "mq2"]
+  essential_min_ok: 3
+
   # Healthy baseline values from section 3.3 of the BuildPulse plan.
   # Note: mpu/piezo values below are used only when mpu_fitted/piezo_fitted is true.
   baseline:
@@ -108,16 +113,13 @@ scenarios:
       alert_mq2: 2500.0
 
   sensor_fault:
-    description: "DHT22 stops reporting (null values) with ok.dht set to false."
+    description: "Listed sensors stop reporting (null values) with ok set to false."
     fault_start_s: 4.0
-    fault_sensor: "dht"
-    fault_fields:
-      temp_c: null
-      humidity: null
+    fault_sensors: ["dht"]
     pre_mode: "normal"
     fault_mode: "fault"
     pre_level: "Safe"
-    fault_level: "FAULT"
+    remaining_level: "Safe"
 
   wifi_gap:
     description: "Stops publishing for 30 seconds (NO DATA after 10 s), then resumes with seq continuing."
