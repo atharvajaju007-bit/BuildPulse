@@ -49,7 +49,8 @@ class SchemaStats:
             )
             return False
 
-        errors = sorted(self.validator.iter_errors(data), key=lambda err: list(err.path))
+        # Convert path elements to strings so mixed list/dict error paths sort safely.
+        errors = sorted(self.validator.iter_errors(data), key=lambda err: [str(p) for p in err.path])
         if errors:
             self.failed += 1
             first = errors[0]
