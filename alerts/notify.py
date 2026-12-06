@@ -100,7 +100,8 @@ def _send_telegram(subject: str, body: str, timeout_s: float) -> None:
 def _send_email(subject: str, body: str, email_cfg: dict, timeout_s: float) -> None:
     """Send an email over Gmail SMTP port 587 using STARTTLS."""
     sender = os.getenv("EMAIL_ADDRESS", "").strip()
-    app_password = os.getenv("EMAIL_APP_PASSWORD", "").strip()
+    # Remove all whitespace in case the 16-char Gmail App Password was pasted with spaces.
+    app_password = "".join(os.getenv("EMAIL_APP_PASSWORD", "").split())
     recipient = os.getenv("EMAIL_TO", "").strip()
     if not sender or not app_password or not recipient:
         raise ValueError("Missing EMAIL_ADDRESS, EMAIL_APP_PASSWORD, or EMAIL_TO in .env")
