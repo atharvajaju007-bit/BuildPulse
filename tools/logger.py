@@ -43,6 +43,41 @@ FIELDS_BEFORE_OK = (
 # Default names for the 7 sensor health flags if a message omits "ok".
 DEFAULT_OK_KEYS = ("rain", "soil", "water", "mq2", "dht", "mpu", "piezo")
 
+VALID_BASE_LABELS = frozenset(
+    {
+        "unlabeled",
+        "transition",
+        "healthy",
+        "rain_dry",
+        "rain_wet",
+        "soil_air",
+        "soil_dry",
+        "soil_moist",
+        "water_0",
+        "water_low",
+        "water_high",
+        "gas_clean",
+        "gas_test",
+        "tilt_0p5",
+        "tilt_1",
+        "tilt_2",
+        "tilt_5",
+        "tap_test",
+        "shake",
+        "wifi_off",
+        "load_switch",
+    }
+)
+VALID_LABELS = VALID_BASE_LABELS | frozenset(
+    f"{lbl}_recovery" for lbl in VALID_BASE_LABELS - {"unlabeled", "transition"}
+)
+
+
+def is_valid_label(label: str) -> bool:
+    """Return True if label is in the documented session vocabulary or *_recovery."""
+    return label in VALID_LABELS
+
+
 FIELDS_AFTER_OK = ("mode", "local_alert", "fw")
 # Optional fields from contract/schema.json (left blank if absent in a packet).
 OPTIONAL_FIELDS = ("buffered", "rssi_dbm", "free_heap", "boot_count")
@@ -52,34 +87,52 @@ LOGGER_FIELDS = ("label", "session_id", "recv_ts", "recv_iso")
 class SessionLogger:
     """Thread-safe helper that validates JSON lines and writes rows to CSV."""
 
-    def __init__(self, csv_path: Path, session_id: str, initial_label: str) -> None:
+    def __init__(
+        self,
+        csv_path: Path,
+        session_id: str,
+        initial_label: str,
+        validate_labels: bool = False,
+    ) -> None:
+        if validate_labels and not is_valid_label(initial_label):
+            raise ValueError(f"Unknown label: {initial_label!r}")
         self.csv_path = csv_path
         self.session_id = session_id
         self.current_label = initial_label
+        self.validate_labels = validate_labels
         self.valid_count = 0
         self.skipped_count = 0
+        self.label_changes: list[dict[str, object]] = [
+            {"ts": round(time.time(), 3), "label": initial_label}
+        ]
+        self._sensors_false: set[str] = set()
 
         self._lock = threading.Lock()
         self._csv_file = None
         self._writer = None
-        self._ok_keys = None
+        self._ok_keys = list(DEFAULT_OK_KEYS)
 
     def set_label(self, new_label: str) -> None:
         """Update the active label safely from the keyboard thread."""
+        if self.validate_labels and not is_valid_label(new_label):
+            raise ValueError(f"Unknown label: {new_label!r}")
         with self._lock:
             self.current_label = new_label
+            self.label_changes.append({"ts": round(time.time(), 3), "label": new_label})
 
     def get_stats(self) -> tuple[int, int, str]:
         """Return (saved_count, skipped_count, current_label) safely."""
         with self._lock:
             return self.valid_count, self.skipped_count, self.current_label
 
+    def get_metadata_extras(self) -> tuple[list[dict[str, object]], list[str]]:
+        """Return (label_changes, sensors_missing) safely."""
+        with self._lock:
+            return list(self.label_changes), sorted(self._sensors_false)
+
     def _open_csv_with_header(self, ok_value: object) -> None:
-        """Choose the 7 ok_* column names from the first message and open CSV."""
-        if isinstance(ok_value, dict) and len(ok_value) > 0:
-            self._ok_keys = [str(k) for k in ok_value.keys()]
-        else:
-            self._ok_keys = list(DEFAULT_OK_KEYS)
+        """Open CSV exclusively ('x') using the fixed 7 ok_* column names."""
+        self._ok_keys = list(DEFAULT_OK_KEYS)
 
         ok_columns = [f"ok_{key}" for key in self._ok_keys]
         fieldnames = (
@@ -91,7 +144,7 @@ class SessionLogger:
         )
 
         self.csv_path.parent.mkdir(parents=True, exist_ok=True)
-        self._csv_file = self.csv_path.open("w", newline="", encoding="utf-8")
+        self._csv_file = self.csv_path.open("x", newline="", encoding="utf-8")
         self._writer = csv.DictWriter(self._csv_file, fieldnames=fieldnames)
         self._writer.writeheader()
         self._csv_file.flush()
@@ -131,6 +184,21 @@ class SessionLogger:
             print(f"[skip] JSON is not an object: {text[:80]}", flush=True)
             return False
 
+        seq_val = data.get("seq")
+        ts_val = data.get("ts")
+        if (
+            seq_val is None
+            or ts_val is None
+            or isinstance(seq_val, bool)
+            or isinstance(ts_val, bool)
+            or not isinstance(seq_val, int)
+            or not isinstance(ts_val, int)
+        ):
+            with self._lock:
+                self.skipped_count += 1
+            print(f"[skip] Missing or non-integer seq/ts: {text[:80]}", flush=True)
+            return False
+
         # Store laptop receive time as UTC epoch seconds (float) plus readable UTC text.
         recv_ts = round(time.time(), 3)
         recv_iso = datetime.fromtimestamp(recv_ts, tz=timezone.utc).isoformat(timespec="milliseconds")
@@ -138,6 +206,12 @@ class SessionLogger:
         with self._lock:
             if self._writer is None:
                 self._open_csv_with_header(data.get("ok"))
+
+            ok_val = data.get("ok")
+            if isinstance(ok_val, dict):
+                for key in self._ok_keys:
+                    if ok_val.get(key) is False:
+                        self._sensors_false.add(key)
 
             row = {}
             for field in FIELDS_BEFORE_OK:
@@ -183,6 +257,10 @@ def write_session_metadata(
 ) -> None:
     """Save a small JSON file beside the CSV describing the recording session."""
     json_path.parent.mkdir(parents=True, exist_ok=True)
+    label_changes, sensors_missing = (
+        logger.get_metadata_extras() if logger is not None else ([], [])
+    )
+    data_source = "file" if mode.startswith("file:") else "real"
     metadata = {
         "operator": args.operator,
         "date": session_date,
@@ -192,6 +270,9 @@ def write_session_metadata(
         "notes": args.notes,
         "csv_file": csv_path.name,
         "started_at": started_at,
+        "data_source": data_source,
+        "sensors_missing": sensors_missing,
+        "label_changes": label_changes,
     }
     if ended_at is not None and logger is not None:
         saved, skipped, final_label = logger.get_stats()
@@ -200,7 +281,11 @@ def write_session_metadata(
         metadata["skipped_lines"] = skipped
         metadata["last_label"] = final_label
 
-    json_path.write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
+    if ended_at is None:
+        with json_path.open("x", encoding="utf-8") as handle:
+            handle.write(json.dumps(metadata, indent=2) + "\n")
+    else:
+        json_path.write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
 
 
 def keyboard_worker(logger: SessionLogger, stop_event: threading.Event) -> None:
@@ -224,6 +309,9 @@ def keyboard_worker(logger: SessionLogger, stop_event: threading.Event) -> None:
             stop_event.set()
             break
 
+        if not is_valid_label(cleaned):
+            print(f"[label] Rejected unknown label '{cleaned}'.", flush=True)
+            continue
         logger.set_label(cleaned)
         print(f"[label] Changed current label to: '{cleaned}'", flush=True)
 
@@ -241,20 +329,34 @@ def stats_worker(logger: SessionLogger, stop_event: threading.Event) -> None:
 def run_serial_mode(
     port: str, baud: int, logger: SessionLogger, stop_event: threading.Event
 ) -> None:
-    """Read JSON lines from a serial port and reconnect if cable is unplugged."""
+    """Read complete JSON lines from serial using explicit line buffering."""
     ser = None
+    buf = bytearray()
     while not stop_event.is_set():
         try:
             if ser is None:
                 print(f"[serial] Connecting to {port} at {baud} baud...", flush=True)
-                ser = serial.Serial(port, baudrate=baud, timeout=1.0)
+                ser = serial.Serial()
+                ser.port = port
+                ser.baudrate = baud
+                ser.timeout = 0.5
+                ser.dsrdtr = False
+                ser.rtscts = False
+                ser.open()
+                ser.dtr = False
+                ser.rts = False
+                buf.clear()
                 print(f"[serial] Connected to {port}.", flush=True)
 
-            raw_bytes = ser.readline()
-            if not raw_bytes:
+            chunk = ser.read(getattr(ser, "in_waiting", 0) or 1)
+            if not chunk:
                 continue
-            line = raw_bytes.decode("utf-8", errors="replace")
-            logger.process_line(line)
+            buf.extend(chunk)
+            while b"\n" in buf:
+                raw_line, _, rest = buf.partition(b"\n")
+                buf = bytearray(rest)
+                line = raw_line.decode("utf-8", errors="replace")
+                logger.process_line(line)
 
         except (serial.SerialException, OSError) as exc:
             print(
@@ -348,12 +450,15 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--session-id", default=None, help="Optional session ID")
     parser.add_argument("--label", default="unlabeled", help="Starting label")
-    parser.add_argument("--operator", default="Pavan", help="Operator name for metadata")
+    parser.add_argument("--operator", required=True, help="Operator name for metadata")
     parser.add_argument(
         "--hardware-state", default="bench_test", help="Hardware state description"
     )
     parser.add_argument("--notes", default="", help="Optional session notes")
-    return parser.parse_args()
+    args = parser.parse_args()
+    if not is_valid_label(args.label):
+        parser.error(f"Unknown label: {args.label!r}")
+    return args
 
 
 def main() -> int:
@@ -375,7 +480,12 @@ def main() -> int:
     csv_path = args.out_dir / f"{base_name}.csv"
     json_path = args.out_dir / f"{base_name}.json"
 
-    logger = SessionLogger(csv_path=csv_path, session_id=session_id, initial_label=args.label)
+    logger = SessionLogger(
+        csv_path=csv_path,
+        session_id=session_id,
+        initial_label=args.label,
+        validate_labels=True,
+    )
     write_session_metadata(
         json_path=json_path,
         csv_path=csv_path,
