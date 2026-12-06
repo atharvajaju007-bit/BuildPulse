@@ -1,0 +1,46 @@
+node_id: pillar1
+
+mqtt:
+  host: localhost
+  port: 1883
+  keepalive_s: 30
+  topic_prefix: buildpulse
+  client_id: buildpulse-pillar1-backend
+  reconnect_min_delay_s: 1
+  reconnect_max_delay_s: 30
+  subscribe_topics: [telemetry, vision, baseline, status, ack]
+
+storage:
+  db_path: data/db/buildpulse.db
+
+validation:
+  telemetry_schema: contract/schema.json
+  vision_schema: contract/schemas/vision.schema.json
+  baseline_schema: contract/schemas/baseline.schema.json
+
+timing:
+  telemetry_interval_s: 2.5
+  stale_intervals: 3
+  stuck_window_packets: 20
+
+expected_sensors: {rain: true, soil: true, water: true, mq2: true, dht: true, mpu: false, piezo: false}
+
+sensor_ranges:
+  rain_raw: {min: 0, max: 4095}
+  soil_raw: {min: 0, max: 4095}
+  water_raw: {min: 0, max: 4095}
+  mq2_raw: {min: 0, max: 4095}
+  temp_c: {min: -40.0, max: 80.0}
+  humidity: {min: 0.0, max: 100.0}
+  tilt_x_deg: {min: -90.0, max: 90.0}
+  tilt_y_deg: {min: -90.0, max: 90.0}
+  vib_g: {min: 0.0, max: 20.0}
+  piezo_peak: {min: 0, max: 4095}
+  piezo_bursts: {min: 0, max: 1000000}
+
+api:
+  stub_mode: true
+  stub_dir: contract/api_examples
+  history_default_minutes: 30
+  history_max_minutes: 1440
+  alerts_default_limit: 50

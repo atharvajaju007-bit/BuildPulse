@@ -1,0 +1,202 @@
+"""Append-only SQLite storage with WAL mode and a single dedicated writer thread."""
+
+from __future__ import annotations
+
+import json
+import logging
+import queue
+import sqlite3
+import threading
+from pathlib import Path
+from typing import Any
+
+logger = logging.getLogger("buildpulse.storage")
+
+SCHEMA_SQL = """
+CREATE TABLE IF NOT EXISTS telemetry (
+ id INTEGER PRIMARY KEY, node_id TEXT, seq INTEGER, ts INTEGER,
+ recv_ts REAL, uptime_ms INTEGER,
+ rain_raw INTEGER, soil_raw INTEGER, water_raw INTEGER, mq2_raw INTEGER,
+ temp_c REAL, humidity REAL, tilt_x_deg REAL, tilt_y_deg REAL, vib_g REAL,
+ piezo_peak INTEGER, piezo_bursts INTEGER,
+ ok_json TEXT, mode TEXT, local_alert INTEGER, fw TEXT, raw_json TEXT);
+CREATE INDEX IF NOT EXISTS idx_telemetry_recv ON telemetry(recv_ts);
+CREATE TABLE IF NOT EXISTS vision (
+ id INTEGER PRIMARY KEY, recv_ts REAL, ts INTEGER, dot_found INTEGER,
+ dx_mm REAL, dy_mm REAL, confidence REAL, tilt_est_deg REAL);
+CREATE TABLE IF NOT EXISTS baselines (
+ id INTEGER PRIMARY KEY, node_id TEXT, ts INTEGER, stable INTEGER,
+ n_samples INTEGER, fw TEXT, data_json TEXT);
+CREATE TABLE IF NOT EXISTS risk_events (
+ id INTEGER PRIMARY KEY, recv_ts REAL, risk_index REAL, level TEXT,
+ confidence REAL, contributions_json TEXT, rules_fired_json TEXT, ml_json TEXT);
+CREATE TABLE IF NOT EXISTS alerts (
+ id INTEGER PRIMARY KEY, ts REAL, level TEXT, title TEXT,
+ channels_json TEXT, result_json TEXT);
+CREATE TABLE IF NOT EXISTS commands (
+ id INTEGER PRIMARY KEY, ts REAL, cmd_json TEXT, ack_json TEXT);
+CREATE TABLE IF NOT EXISTS labels (
+ id INTEGER PRIMARY KEY, session_id TEXT, start_ts REAL, end_ts REAL,
+ label TEXT, notes TEXT);
+CREATE TABLE IF NOT EXISTS rejected (
+ id INTEGER PRIMARY KEY, recv_ts REAL, topic TEXT, reason TEXT, payload TEXT);
+"""
+
+_TELEMETRY_SQL = """
+INSERT INTO telemetry (
+ node_id, seq, ts, recv_ts, uptime_ms,
+ rain_raw, soil_raw, water_raw, mq2_raw,
+ temp_c, humidity, tilt_x_deg, tilt_y_deg, vib_g,
+ piezo_peak, piezo_bursts, ok_json, mode, local_alert, fw, raw_json
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+"""
+
+_VISION_SQL = """
+INSERT INTO vision (recv_ts, ts, dot_found, dx_mm, dy_mm, confidence, tilt_est_deg)
+VALUES (?, ?, ?, ?, ?, ?, ?)
+"""
+
+_BASELINE_SQL = """
+INSERT INTO baselines (node_id, ts, stable, n_samples, fw, data_json)
+VALUES (?, ?, ?, ?, ?, ?)
+"""
+
+_REJECTED_SQL = """
+INSERT INTO rejected (recv_ts, topic, reason, payload)
+VALUES (?, ?, ?, ?)
+"""
+
+
+class StorageManager:
+    """Single-writer-thread SQLite storage manager using WAL mode."""
+
+    def __init__(self, db_path: Path) -> None:
+        self.db_path = db_path
+        self._queue: queue.Queue[tuple[str, tuple[Any, ...]] | threading.Event | None] = queue.Queue()
+        self._thread: threading.Thread | None = None
+        self._ready = threading.Event()
+        self._started = False
+        self.writer_pragmas: dict[str, Any] = {}
+
+    def start(self) -> None:
+        """Create database schema and start the single writer thread."""
+        if self._started:
+            return
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self._ready.clear()
+        self._thread = threading.Thread(target=self._writer_loop, name="sqlite-writer", daemon=True)
+        self._thread.start()
+        self._ready.wait(timeout=5.0)
+        self._started = True
+
+    def stop(self) -> None:
+        """Flush pending writes and stop the writer thread cleanly."""
+        if not self._started or self._thread is None:
+            return
+        self._queue.put(None)
+        self._thread.join(timeout=5.0)
+        self._thread = None
+        self._started = False
+
+    def flush(self, timeout: float = 5.0) -> bool:
+        """Block until all currently queued writes have committed."""
+        if not self._started:
+            return True
+        done = threading.Event()
+        self._queue.put(done)
+        return done.wait(timeout=timeout)
+
+    def enqueue_telemetry(self, packet: dict[str, Any], recv_ts: float, raw_json: str) -> None:
+        """Queue an append-only telemetry row."""
+        params = (
+            packet["node_id"],
+            int(packet["seq"]),
+            int(packet["ts"]),
+            float(recv_ts),
+            int(packet["uptime_ms"]),
+            packet.get("rain_raw"),
+            packet.get("soil_raw"),
+            packet.get("water_raw"),
+            packet.get("mq2_raw"),
+            packet.get("temp_c"),
+            packet.get("humidity"),
+            packet.get("tilt_x_deg"),
+            packet.get("tilt_y_deg"),
+            packet.get("vib_g"),
+            packet.get("piezo_peak"),
+            packet.get("piezo_bursts"),
+            json.dumps(packet["ok"], separators=(",", ":")),
+            packet["mode"],
+            1 if packet["local_alert"] else 0,
+            packet["fw"],
+            raw_json,
+        )
+        self._queue.put((_TELEMETRY_SQL, params))
+
+    def enqueue_vision(self, packet: dict[str, Any], recv_ts: float) -> None:
+        """Queue a vision message row."""
+        params = (
+            float(recv_ts),
+            int(packet["ts"]),
+            1 if packet["dot_found"] else 0,
+            packet.get("dx_mm"),
+            packet.get("dy_mm"),
+            float(packet["confidence"]),
+            packet.get("tilt_est_deg"),
+        )
+        self._queue.put((_VISION_SQL, params))
+
+    def enqueue_baseline(self, packet: dict[str, Any], data_json: str) -> None:
+        """Queue a baseline message row."""
+        params = (
+            packet["node_id"],
+            int(packet["ts"]),
+            1 if packet["stable"] else 0,
+            int(packet["n_samples"]),
+            packet["fw"],
+            data_json,
+        )
+        self._queue.put((_BASELINE_SQL, params))
+
+    def enqueue_rejected(self, recv_ts: float, topic: str, reason: str, payload: str) -> None:
+        """Queue a rejected payload row."""
+        self._queue.put((_REJECTED_SQL, (float(recv_ts), topic, reason, payload)))
+
+    def query(self, sql: str, params: tuple[Any, ...] = ()) -> list[sqlite3.Row]:
+        """Execute a read query on a short-lived WAL connection."""
+        conn = sqlite3.connect(self.db_path)
+        conn.row_factory = sqlite3.Row
+        try:
+            return conn.execute(sql, params).fetchall()
+        finally:
+            conn.close()
+
+    def _writer_loop(self) -> None:
+        conn = sqlite3.connect(self.db_path)
+        try:
+            conn.execute("PRAGMA journal_mode=WAL;")
+            conn.execute("PRAGMA synchronous=NORMAL;")
+            self.writer_pragmas = {
+                "journal_mode": conn.execute("PRAGMA journal_mode;").fetchone()[0],
+                "synchronous": conn.execute("PRAGMA synchronous;").fetchone()[0],
+            }
+            conn.executescript(SCHEMA_SQL)
+            conn.commit()
+            self._ready.set()
+
+            while True:
+                item = self._queue.get()
+                if item is None:
+                    break
+                if isinstance(item, threading.Event):
+                    conn.commit()
+                    item.set()
+                    continue
+                sql, params = item
+                try:
+                    conn.execute(sql, params)
+                    conn.commit()
+                except sqlite3.Error as exc:
+                    logger.error("SQLite write error: %s", exc)
+        finally:
+            conn.close()

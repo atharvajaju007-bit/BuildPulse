@@ -1,0 +1,103 @@
+"""Configuration loader for the BuildPulse backend."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+
+def find_repo_root() -> Path:
+    """Return the repository root path regardless of current working directory."""
+    return Path(__file__).resolve().parents[2]
+
+
+@dataclass(frozen=True)
+class MqttConfig:
+    """MQTT broker and subscription settings."""
+
+    host: str
+    port: int
+    keepalive_s: int
+    topic_prefix: str
+    client_id: str
+    reconnect_min_delay_s: int
+    reconnect_max_delay_s: int
+    subscribe_topics: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class SensorRange:
+    """Inclusive valid range for a telemetry field."""
+
+    min_val: float
+    max_val: float
+
+
+@dataclass(frozen=True)
+class AppConfig:
+    """Top-level backend configuration loaded from server_config.yaml."""
+
+    repo_root: Path
+    node_id: str
+    mqtt: MqttConfig
+    db_path: Path
+    telemetry_schema_path: Path
+    vision_schema_path: Path
+    baseline_schema_path: Path
+    telemetry_interval_s: float
+    stale_intervals: int
+    stuck_window_packets: int
+    expected_sensors: dict[str, bool]
+    sensor_ranges: dict[str, SensorRange]
+    stub_mode: bool
+    stub_dir: Path
+    history_default_minutes: int
+    history_max_minutes: int
+    alerts_default_limit: int
+
+
+def _resolve_path(repo_root: Path, raw_path: str) -> Path:
+    path = Path(raw_path)
+    return path if path.is_absolute() else (repo_root / path).resolve()
+
+
+def load_config(config_path: Path | None = None) -> AppConfig:
+    """Load server_config.yaml into an AppConfig."""
+    repo_root = find_repo_root()
+    cfg_file = config_path or (repo_root / "backend" / "server_config.yaml")
+    raw: dict[str, Any] = yaml.safe_load(cfg_file.read_text(encoding="utf-8"))
+    m, t, a = raw["mqtt"], raw["timing"], raw["api"]
+    return AppConfig(
+        repo_root=repo_root,
+        node_id=str(raw["node_id"]),
+        mqtt=MqttConfig(
+            host=str(m["host"]),
+            port=int(m["port"]),
+            keepalive_s=int(m["keepalive_s"]),
+            topic_prefix=str(m["topic_prefix"]),
+            client_id=str(m["client_id"]),
+            reconnect_min_delay_s=int(m["reconnect_min_delay_s"]),
+            reconnect_max_delay_s=int(m["reconnect_max_delay_s"]),
+            subscribe_topics=tuple(str(x) for x in m["subscribe_topics"]),
+        ),
+        db_path=_resolve_path(repo_root, str(raw["storage"]["db_path"])),
+        telemetry_schema_path=_resolve_path(repo_root, str(raw["validation"]["telemetry_schema"])),
+        vision_schema_path=_resolve_path(repo_root, str(raw["validation"]["vision_schema"])),
+        baseline_schema_path=_resolve_path(repo_root, str(raw["validation"]["baseline_schema"])),
+        telemetry_interval_s=float(t["telemetry_interval_s"]),
+        stale_intervals=int(t["stale_intervals"]),
+        stuck_window_packets=int(t["stuck_window_packets"]),
+        expected_sensors={k: bool(v) for k, v in raw["expected_sensors"].items()},
+        sensor_ranges={
+            k: SensorRange(float(b["min"]), float(b["max"]))
+            for k, b in raw["sensor_ranges"].items()
+        },
+        stub_mode=bool(a["stub_mode"]),
+        stub_dir=_resolve_path(repo_root, str(a["stub_dir"])),
+        history_default_minutes=int(a["history_default_minutes"]),
+        history_max_minutes=int(a["history_max_minutes"]),
+        alerts_default_limit=int(a["alerts_default_limit"]),
+    )
