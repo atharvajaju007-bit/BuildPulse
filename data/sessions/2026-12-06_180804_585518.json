@@ -1,0 +1,29 @@
+{
+  "operator": "Atharva",
+  "date": "2026-12-06",
+  "session_id": "180804_585518",
+  "mode": "serial:COM9",
+  "hardware_state": "bench_test",
+  "notes": "Guided step soil_dry: Place the soil probe into dry soil.",
+  "csv_file": "2026-12-06_180804_585518.csv",
+  "started_at": "2026-12-06T18:08:04",
+  "data_source": "real",
+  "sensors_missing": [
+    "mpu"
+  ],
+  "label_changes": [
+    {
+      "ts": 1796560684.587,
+      "label": "soil_dry"
+    },
+    {
+      "ts": 1796560749.746,
+      "label": "soil_dry_recovery"
+    }
+  ],
+  "aborted": false,
+  "ended_at": "2026-12-06T18:09:39",
+  "saved_rows": 39,
+  "skipped_lines": 0,
+  "last_label": "soil_dry_recovery"
+}

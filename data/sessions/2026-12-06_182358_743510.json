@@ -1,0 +1,29 @@
+{
+  "operator": "Atharva",
+  "date": "2026-12-06",
+  "session_id": "182358_743510",
+  "mode": "serial:COM9",
+  "hardware_state": "bench_test",
+  "notes": "Guided step load_switch: Plug/activate buzzer or laser load for 60 s, then unplug/deactivate.",
+  "csv_file": "2026-12-06_182358_743510.csv",
+  "started_at": "2026-12-06T18:23:58",
+  "data_source": "real",
+  "sensors_missing": [
+    "mpu"
+  ],
+  "label_changes": [
+    {
+      "ts": 1796561638.745,
+      "label": "load_switch"
+    },
+    {
+      "ts": 1796561704.723,
+      "label": "load_switch_recovery"
+    }
+  ],
+  "aborted": false,
+  "ended_at": "2026-12-06T18:28:09",
+  "saved_rows": 100,
+  "skipped_lines": 0,
+  "last_label": "load_switch_recovery"
+}

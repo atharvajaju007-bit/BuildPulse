@@ -1,0 +1,12 @@
+file,session_id,date,labels,minutes_per_label,rows,sha256,session_check_verdict,operator,sensors_missing,data_source
+2026-12-06_170835_761869.csv,170835_761869,2026-12-06,healthy,"{""healthy"":31.125}",748,599e560fb976b16ae0c205a268ae0c0229196bc39856f4e4b3338f6f26fb8328,WARN,Atharva,mpu,real
+2026-12-06_175304_637847.csv,175304_637847,2026-12-06,rain_wet;rain_wet_recovery,"{""rain_wet"":1.125,""rain_wet_recovery"":3.083}",102,59749b10e742fa2339f7c07f685035879b302e5633f8f58e1c6299661d2bb413,WARN,Atharva,mpu,real
+2026-12-06_180519_788922.csv,180519_788922,2026-12-06,rain_dry,"{""rain_dry"":1.208}",30,063a4e0cf7e397625420479bf353f927b4a5a7b12443840391c2b89eb7bbdd23,PASS,Atharva,mpu,real
+2026-12-06_180644_744610.csv,180644_744610,2026-12-06,soil_air,"{""soil_air"":1.083}",27,38276189fc5b78860a7caa69ec2be3a827b0466aa819fe0fde4a410956fce2e7,PASS,Atharva,mpu,real
+2026-12-06_180804_585518.csv,180804_585518,2026-12-06,soil_dry;soil_dry_recovery,"{""soil_dry"":1.125,""soil_dry_recovery"":0.458}",39,fc619e677b696c44c2b204121a680a8102bb21b77f408e31354fb8207ff83105,PASS,Atharva,mpu,real
+2026-12-06_181133_006025.csv,181133_006025,2026-12-06,soil_moist;soil_moist_recovery,"{""soil_moist"":1.125,""soil_moist_recovery"":3.0}",100,fb1465f4de1263303ac80ddd423544013c6b18a5a7d620374cbeff1bea1ace87,WARN,Atharva,mpu,real
+2026-12-06_181744_399776.csv,181744_399776,2026-12-06,water_low;water_low_recovery,"{""water_low"":1.125,""water_low_recovery"":0.667}",44,8c0f7df85c22e0bda8179ff2bb80d27bc76c7b210941e5f021de596074717708,WARN,Atharva,mpu,real
+2026-12-06_181941_884253.csv,181941_884253,2026-12-06,water_high;water_high_recovery,"{""water_high"":1.125,""water_high_recovery"":3.042}",101,ec9b6aca876b602348981a066b048651ed3ba54281b74f5eb7e5a27ddb04e1ab,WARN,Atharva,mpu,real
+2026-12-06_182358_743510.csv,182358_743510,2026-12-06,load_switch;load_switch_recovery,"{""load_switch"":1.125,""load_switch_recovery"":3.0}",100,f0bc98e2acf076d545f1c96bf4c5685809b9a22f42833e13f35fb24f49150543,WARN,Atharva,mpu,real
+2026-12-06_182828_158880.csv,182828_158880,2026-12-06,gas_clean,"{""gas_clean"":1.75}",43,98125abf3e01a50cdaa90a1bfa0a63f592f82f28e8b46d26373de4ff954834ad,PASS,Atharva,mpu,real
+2026-12-06_183035_194953.csv,183035_194953,2026-12-06,gas_test;gas_test_recovery,"{""gas_test"":1.208,""gas_test_recovery"":3.125}",105,3d8b8ac14f8a14739ee336672c4bcc73ec0f2aa361f8ef06d89b7f8d4efc34b5,PASS,Atharva,mpu,real

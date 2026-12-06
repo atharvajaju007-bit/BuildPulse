@@ -1,0 +1,29 @@
+{
+  "operator": "Atharva",
+  "date": "2026-12-06",
+  "session_id": "181941_884253",
+  "mode": "serial:COM9",
+  "hardware_state": "bench_test",
+  "notes": "Guided step water_high: Submerge water sensor to high depth mark (keep electronics dry). Note mm depth in session sheet.",
+  "csv_file": "2026-12-06_181941_884253.csv",
+  "started_at": "2026-12-06T18:19:41",
+  "data_source": "real",
+  "sensors_missing": [
+    "mpu"
+  ],
+  "label_changes": [
+    {
+      "ts": 1796561381.885,
+      "label": "water_high"
+    },
+    {
+      "ts": 1796561447.245,
+      "label": "water_high_recovery"
+    }
+  ],
+  "aborted": false,
+  "ended_at": "2026-12-06T18:23:52",
+  "saved_rows": 101,
+  "skipped_lines": 0,
+  "last_label": "water_high_recovery"
+}

@@ -1,0 +1,25 @@
+{
+  "operator": "Atharva",
+  "date": "2026-12-06",
+  "session_id": "180644_744610",
+  "mode": "serial:COM9",
+  "hardware_state": "bench_test",
+  "notes": "Guided step soil_air: Hold the soil moisture probe in open air.",
+  "csv_file": "2026-12-06_180644_744610.csv",
+  "started_at": "2026-12-06T18:06:44",
+  "data_source": "real",
+  "sensors_missing": [
+    "mpu"
+  ],
+  "label_changes": [
+    {
+      "ts": 1796560604.746,
+      "label": "soil_air"
+    }
+  ],
+  "aborted": false,
+  "ended_at": "2026-12-06T18:07:53",
+  "saved_rows": 27,
+  "skipped_lines": 0,
+  "last_label": "soil_air"
+}

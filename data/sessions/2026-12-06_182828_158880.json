@@ -1,0 +1,25 @@
+{
+  "operator": "Atharva",
+  "date": "2026-12-06",
+  "session_id": "182828_158880",
+  "mode": "serial:COM9",
+  "hardware_state": "bench_test",
+  "notes": "Guided step gas_clean: Keep MQ-2 in clean ambient air (no gas source).",
+  "csv_file": "2026-12-06_182828_158880.csv",
+  "started_at": "2026-12-06T18:28:28",
+  "data_source": "real",
+  "sensors_missing": [
+    "mpu"
+  ],
+  "label_changes": [
+    {
+      "ts": 1796561908.16,
+      "label": "gas_clean"
+    }
+  ],
+  "aborted": false,
+  "ended_at": "2026-12-06T18:30:16",
+  "saved_rows": 43,
+  "skipped_lines": 0,
+  "last_label": "gas_clean"
+}
