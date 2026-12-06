@@ -93,9 +93,17 @@ class BuildPulseMqttClient:
         with self._lock:
             return self._connected
 
-    def publish_cmd(self, payload_json: str) -> None:
-        """Publish a command at QoS 1 and never retained."""
-        self.client.publish(self.cmd_topic, payload_json, qos=1, retain=False)
+    def publish_cmd(self, payload_json: str) -> bool:
+        """Publish a command at QoS 1 and never retained; return True iff queued/accepted."""
+        try:
+            info = self.client.publish(self.cmd_topic, payload_json, qos=1, retain=False)
+            if info.rc != mqtt.MQTT_ERR_SUCCESS:
+                logger.error("Failed to publish command on %s: rc=%s", self.cmd_topic, info.rc)
+                return False
+            return True
+        except Exception as exc:  # noqa: BLE001
+            logger.error("Failed to publish command on %s: %s", self.cmd_topic, exc)
+            return False
 
     def subscribed_topics(self) -> list[str]:
         prefix = f"{self.config.mqtt.topic_prefix}/{self.config.node_id}"

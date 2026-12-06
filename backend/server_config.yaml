@@ -25,6 +25,10 @@ commands:
   max_retries: 1
   id_prefix: c-
   id_start: 101
+  late_ack_window: 64
+  auth_token_env: BUILDPULSE_CMD_TOKEN
+  protected_commands: [rebaseline, mode, laser]
+  require_auth: true
 
 timing:
   telemetry_interval_s: 2.5

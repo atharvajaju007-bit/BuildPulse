@@ -7,7 +7,7 @@ import time
 from contextlib import asynccontextmanager
 from typing import Any, Callable
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, Header, HTTPException, Query
 
 from .api_queries import (
     build_alerts_response,
@@ -32,9 +32,14 @@ def create_app(
     cfg = config or load_config()
     storage = StorageManager(cfg.db_path)
     mqtt_client = BuildPulseMqttClient(cfg, clock=clock, storage=storage)
+    def _on_command_ack(cmd_payload: dict[str, Any], ack: dict[str, Any]) -> None:
+        if cmd_payload.get("cmd") == "laser" and ack.get("ok") is True and mqtt_client.risk_pipeline is not None:
+            mqtt_client.risk_pipeline.set_laser_enabled(bool(cmd_payload.get("value")))
+
     command_manager = CommandManager(
         cfg, storage, publish_fn=mqtt_client.publish_cmd,
         is_connected_fn=mqtt_client.is_connected, clock=clock, wait_fn=wait_fn,
+        on_command_ack=_on_command_ack,
     )
     mqtt_client.on_ack_callback = command_manager.on_ack
 
@@ -99,8 +104,12 @@ def create_app(
         raise HTTPException(status_code=404, detail="No stable baseline available")
 
     @fastapi_app.post("/api/cmd")
-    def post_cmd(body: dict[str, Any]) -> dict[str, Any]:
-        return command_manager.send_command(body)
+    def post_cmd(
+        body: dict[str, Any],
+        authorization: str | None = Header(default=None),
+        x_api_key: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        return command_manager.send_command(body, authorization=authorization, api_key=x_api_key)
 
     return fastapi_app
 
