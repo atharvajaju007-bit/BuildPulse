@@ -50,6 +50,7 @@ class AppConfig:
     telemetry_interval_s: float
     stale_intervals: int
     stuck_window_packets: int
+    feature_windows_s: tuple[int, ...]
     expected_sensors: dict[str, bool]
     sensor_ranges: dict[str, SensorRange]
     stub_mode: bool
@@ -90,6 +91,7 @@ def load_config(config_path: Path | None = None) -> AppConfig:
         telemetry_interval_s=float(t["telemetry_interval_s"]),
         stale_intervals=int(t["stale_intervals"]),
         stuck_window_packets=int(t["stuck_window_packets"]),
+        feature_windows_s=tuple(int(w) for w in raw.get("features", {}).get("windows_s", (30, 300, 1800))),
         expected_sensors={k: bool(v) for k, v in raw["expected_sensors"].items()},
         sensor_ranges={
             k: SensorRange(float(b["min"]), float(b["max"]))
