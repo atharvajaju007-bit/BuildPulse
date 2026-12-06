@@ -349,9 +349,26 @@ class RiskPipeline:
         self.state = RiskState()
         self.recent_rows: deque[dict[str, Any]] = deque(maxlen=1000)
         self.latest_vision: dict[str, Any] | None = None
+        self.latest_vision_ts: float | None = None
         self.latest_packet: dict[str, Any] | None = None
+        self.latest_packet_ts: float | None = None
         self.latest_result: dict[str, Any] | None = None
         self._last_recorded_level: str | None = None
+
+    def update_vision(self, vision_pkt: dict[str, Any], recv_ts: float) -> None:
+        """Record latest vision payload and its receive timestamp."""
+        self.latest_vision = vision_pkt
+        self.latest_vision_ts = float(recv_ts)
+
+    def fresh_vision(self, now: float) -> tuple[dict[str, Any] | None, str]:
+        """Return (vision_for_scoring, laser_health); stale or dot_found=False never scores."""
+        if self.latest_vision is None or self.latest_vision_ts is None:
+            return None, "stale"
+        if (now - self.latest_vision_ts) > self.risk_cfg.max_live_age_s:
+            return None, "stale"
+        if not self.latest_vision.get("dot_found", False):
+            return None, "fault"
+        return self.latest_vision, "ok"
 
     def on_live_telemetry(
         self,
@@ -366,14 +383,20 @@ class RiskPipeline:
         """Evaluate risk on a live packet (never buffered) and persist to risk_events."""
         now = float(self._clock())
         self.latest_packet = packet
+        self.latest_packet_ts = now
         row = dict(packet, recv_ts=now)
         self.recent_rows.append(row)
+        vision_for_eval, laser_health = self.fresh_vision(now)
+        effective_health = dict(health_map)
+        if effective_health.get("laser") != "not_fitted":
+            effective_health["laser"] = laser_health
         feats = compute_features(list(self.recent_rows), baseline, self.risk_cfg.correlation.trend_window_s, now=now)
         result, self.state = evaluate_risk(
-            self.node_id, packet, self.latest_vision, feats, health_map, baseline, self.risk_cfg,
+            self.node_id, packet, vision_for_eval, feats, effective_health, baseline, self.risk_cfg,
             self.state, node_online=node_online, last_live_age_s=last_live_age_s,
             rows=list(self.recent_rows), ml_output=ml_output, clock=self._clock,
         )
+        result["recv_ts"] = now
         self.latest_result = result
         self._last_recorded_level = result["level"]
         self.storage.enqueue_risk_event(
@@ -393,10 +416,11 @@ class RiskPipeline:
             return None
         now = float(self._clock())
         result, self.state = evaluate_risk(
-            self.node_id, self.latest_packet, self.latest_vision, {}, validator.current_health(),
+            self.node_id, self.latest_packet, None, {}, validator.current_health(),
             None, self.risk_cfg, self.state, node_online=False, last_live_age_s=last_live_age_s,
             clock=self._clock,
         )
+        result["recv_ts"] = now
         self.latest_result = result
         self._last_recorded_level = "NO DATA"
         self.storage.enqueue_risk_event(

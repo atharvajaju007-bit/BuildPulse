@@ -173,9 +173,9 @@ class BuildPulseMqttClient:
                     self.storage.enqueue_telemetry(result.payload, recv_ts=now, raw_json=payload_text)
                     if self.risk_pipeline is not None and not result.buffered:
                         baseline = get_active_baseline(self.storage, self.config.node_id, clock=self._clock)
+                        _, laser_health = self.risk_pipeline.fresh_vision(now)
                         health = dict(result.sensor_health)
-                        if self.risk_pipeline.latest_vision is not None:
-                            health["laser"] = "ok"
+                        health["laser"] = laser_health
                         self.risk_pipeline.on_live_telemetry(
                             result.payload, health, baseline,
                             node_online=self.validator.is_online(), last_live_age_s=0.0,
@@ -200,7 +200,8 @@ class BuildPulseMqttClient:
         return (pkt is None), False
 
     def _store_vision(self, pkt: dict[str, Any]) -> None:
+        now = self._clock()
         if self.storage is not None:
-            self.storage.enqueue_vision(pkt, recv_ts=self._clock())
+            self.storage.enqueue_vision(pkt, recv_ts=now)
         if self.risk_pipeline is not None:
-            self.risk_pipeline.latest_vision = pkt
+            self.risk_pipeline.update_vision(pkt, recv_ts=now)

@@ -64,12 +64,13 @@ def test_range_and_ok_flag_rules_without_rejecting_packet() -> None:
 
     pkt = _sample("healthy.json")
     pkt["temp_c"] = 60.0  # valid per schema (-40..80), out of site range (0..50)
-    pkt["tilt_x_deg"] = 85.0  # ok.mpu is false & mpu not expected -> must be ignored
+    pkt["piezo_peak"] = 3900  # ok.piezo is false & piezo not expected -> must be ignored
     res = tv.process_telemetry(json.dumps(pkt))
     assert res.accepted is True
     assert res.sensor_health["dht"] == "fault"
     assert res.sensor_health["rain"] == "ok"
-    assert res.sensor_health["mpu"] == "not_fitted"
+    assert res.sensor_health["mpu"] == "fault"  # mpu is expected and ok.mpu is false
+    assert res.sensor_health["piezo"] == "not_fitted"
 
     fault_pkt = _sample("sensor_fault.json")
     health = evaluate_sensor_health(fault_pkt, cfg.expected_sensors, cfg.sensor_ranges)
