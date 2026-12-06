@@ -190,7 +190,12 @@ def build_latest_response(
         risk_index = selected["risk_index"] if level not in ("FAULT", "NO DATA") else None
         confidence = float(selected["confidence"])
         rules_fired = selected["rules_fired"]
-        ml_obj = selected.get("ml")
+        raw_ml = selected.get("ml")
+        ml_obj = (
+            {k: raw_ml.get(k) for k in ("anomaly_score", "level", "agrees", "review")}
+            if isinstance(raw_ml, dict)
+            else None
+        )
     else:
         level, risk_index, confidence, rules_fired, ml_obj = "FAULT", None, 0.0, [], None
 
