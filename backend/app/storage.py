@@ -77,6 +77,16 @@ INSERT INTO commands (ts, cmd_json, ack_json)
 VALUES (?, ?, ?)
 """
 
+_ALERT_SQL = """
+INSERT INTO alerts (ts, level, title, channels_json, result_json)
+VALUES (?, ?, ?, ?, ?)
+"""
+
+_LABEL_SQL = """
+INSERT INTO labels (session_id, start_ts, end_ts, label, notes)
+VALUES (?, ?, ?, ?, ?)
+"""
+
 _COMMAND_ACK_UPDATE_SQL = """
 UPDATE commands
 SET ack_json = ?
@@ -206,6 +216,32 @@ class StorageManager:
     def enqueue_command(self, ts: float, cmd_json: str, ack_json: str | None) -> None:
         """Queue a sent command and its ack (or None on timeout)."""
         self._queue.put((_COMMAND_SQL, (float(ts), cmd_json, ack_json)))
+
+    def enqueue_alert(self, ts: float, level: str, title: str, channels: dict[str, Any], details: str) -> None:
+        """Queue an alert notification record."""
+        self._queue.put((
+            _ALERT_SQL,
+            (float(ts), level, title, json.dumps(channels, separators=(",", ":")), json.dumps({"details": details}, separators=(",", ":"))),
+        ))
+
+    def enqueue_label_session(
+        self,
+        session_id: str,
+        start_ts: float,
+        end_ts: float,
+        label: str,
+        notes: str = "",
+    ) -> None:
+        """Queue a session label/replay marker row."""
+        self._queue.put((_LABEL_SQL, (session_id, float(start_ts), float(end_ts), label, notes)))
+
+    def latest_alert_level(self) -> str | None:
+        """Return the most recently persisted alert level, or None if alerts is empty."""
+        try:
+            rows = self.query("SELECT level FROM alerts ORDER BY id DESC LIMIT 1")
+            return str(rows[0]["level"]) if rows else None
+        except sqlite3.Error:
+            return None
 
     def update_command_ack(self, cmd_id: str, ack_json: str) -> None:
         """Update the stored ack_json for a previously timed-out command ID."""
