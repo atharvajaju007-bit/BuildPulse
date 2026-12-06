@@ -61,12 +61,37 @@ class CorrelationConfig:
 
 
 @dataclass(frozen=True)
+class HysteresisConfig:
+    """Persistence and hysteresis counts and margin."""
+
+    raise_packets: int
+    lower_packets: int
+    margin: float
+
+
+@dataclass(frozen=True)
+class OverrideConfig:
+    """Hard-override thresholds (calibrated in H2)."""
+
+    gas_critical_raw: int
+    gas_warmup_s: float
+    water_critical_raw: int
+    vib_spike_g: float
+    tilt_change_deg: float
+
+
+@dataclass(frozen=True)
 class RiskConfig:
     """Risk engine cut-offs, correlation rule, and per-sensor scoring config."""
 
+    max_live_age_s: float
+    essential_sensors: tuple[str, ...]
+    essential_min_ok: int
     moderate_cutoff: float
     high_cutoff: float
     critical_cutoff: float
+    hysteresis: HysteresisConfig
+    overrides: OverrideConfig
     correlation: CorrelationConfig
     sensors: dict[str, RiskSensorConfig]
 
@@ -84,6 +109,7 @@ class AppConfig:
     baseline_schema_path: Path
     telemetry_interval_s: float
     stale_intervals: int
+    stale_check_interval_s: float
     stuck_window_packets: int
     feature_windows_s: tuple[int, ...]
     expected_sensors: dict[str, bool]
@@ -107,11 +133,26 @@ def load_config(config_path: Path | None = None) -> AppConfig:
     cfg_file = config_path or (repo_root / "backend" / "server_config.yaml")
     raw: dict[str, Any] = yaml.safe_load(cfg_file.read_text(encoding="utf-8"))
     m, t, a, r = raw["mqtt"], raw["timing"], raw["api"], raw["risk"]
-    cutoffs, corr = r["level_cutoffs"], r["correlation"]
+    cutoffs, corr, hyst, ovr = r["level_cutoffs"], r["correlation"], r["hysteresis"], r["overrides"]
     risk_cfg = RiskConfig(
+        max_live_age_s=float(r["max_live_age_s"]),
+        essential_sensors=tuple(str(x) for x in r["essential_sensors"]),
+        essential_min_ok=int(r["essential_min_ok"]),
         moderate_cutoff=float(cutoffs["moderate"]),
         high_cutoff=float(cutoffs["high"]),
         critical_cutoff=float(cutoffs["critical"]),
+        hysteresis=HysteresisConfig(
+            raise_packets=int(hyst["raise_packets"]),
+            lower_packets=int(hyst["lower_packets"]),
+            margin=float(hyst["margin"]),
+        ),
+        overrides=OverrideConfig(
+            gas_critical_raw=int(ovr["gas_critical_raw"]),
+            gas_warmup_s=float(ovr["gas_warmup_s"]),
+            water_critical_raw=int(ovr["water_critical_raw"]),
+            vib_spike_g=float(ovr["vib_spike_g"]),
+            tilt_change_deg=float(ovr["tilt_change_deg"]),
+        ),
         correlation=CorrelationConfig(
             rain_window_min=float(corr["rain_window_min"]),
             rain_wet_z=float(corr["rain_wet_z"]),
@@ -147,6 +188,7 @@ def load_config(config_path: Path | None = None) -> AppConfig:
         baseline_schema_path=_resolve_path(repo_root, str(raw["validation"]["baseline_schema"])),
         telemetry_interval_s=float(t["telemetry_interval_s"]),
         stale_intervals=int(t["stale_intervals"]),
+        stale_check_interval_s=float(t.get("stale_check_interval_s", 1.0)),
         stuck_window_packets=int(t["stuck_window_packets"]),
         feature_windows_s=tuple(int(w) for w in raw.get("features", {}).get("windows_s", (30, 300, 1800))),
         expected_sensors={k: bool(v) for k, v in raw["expected_sensors"].items()},
