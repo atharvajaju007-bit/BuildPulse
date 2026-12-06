@@ -98,14 +98,19 @@ class RiskConfig:
 
 @dataclass(frozen=True)
 class CommandConfig:
-    """Command dispatch, retry, and ack timeout settings."""
+    """Command dispatch, retry, auth, and ack timeout settings."""
 
     ack_timeout_s: float
     max_retries: int
     id_prefix: str
     id_start: int
+    late_ack_window: int
+    auth_token_env: str
+    protected_commands: tuple[str, ...]
+    require_auth: bool
     cmd_schema_path: Path
     ack_schema_path: Path
+    auth_token: str | None = None
 
 
 @dataclass(frozen=True)
@@ -121,6 +126,7 @@ class AppConfig:
     baseline_schema_path: Path
     telemetry_interval_s: float
     stale_intervals: int
+    stale_check_interval_s: float
     stuck_window_packets: int
     feature_windows_s: tuple[int, ...]
     expected_sensors: dict[str, bool]
@@ -152,6 +158,10 @@ def load_config(config_path: Path | None = None) -> AppConfig:
         max_retries=int(c["max_retries"]),
         id_prefix=str(c["id_prefix"]),
         id_start=int(c["id_start"]),
+        late_ack_window=int(c.get("late_ack_window", 64)),
+        auth_token_env=str(c.get("auth_token_env", "BUILDPULSE_CMD_TOKEN")),
+        protected_commands=tuple(str(x) for x in c.get("protected_commands", ("rebaseline", "mode", "laser"))),
+        require_auth=bool(c.get("require_auth", True)),
         cmd_schema_path=_resolve_path(repo_root, str(v["cmd_schema"])),
         ack_schema_path=_resolve_path(repo_root, str(v["ack_schema"])),
     )
@@ -210,6 +220,7 @@ def load_config(config_path: Path | None = None) -> AppConfig:
         baseline_schema_path=_resolve_path(repo_root, str(raw["validation"]["baseline_schema"])),
         telemetry_interval_s=float(t["telemetry_interval_s"]),
         stale_intervals=int(t["stale_intervals"]),
+        stale_check_interval_s=float(t.get("stale_check_interval_s", 1.0)),
         stuck_window_packets=int(t["stuck_window_packets"]),
         feature_windows_s=tuple(int(w) for w in raw.get("features", {}).get("windows_s", (30, 300, 1800))),
         expected_sensors={k: bool(v) for k, v in raw["expected_sensors"].items()},
