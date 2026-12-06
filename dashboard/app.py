@@ -73,8 +73,8 @@ def resolve_banner_level(latest: dict) -> str:
     node_online = latest.get("node_online")
     raw_level = str(latest.get("level") or "NO DATA")
 
-    # Stale or offline nodes must always show NO DATA (never Safe).
-    if raw_level == "NO DATA" or node_online is False or (age_s is not None and age_s > 10):
+    # Stale, offline, or missing-age nodes must always show NO DATA (never Safe).
+    if raw_level == "NO DATA" or node_online is False or age_s is None or age_s > 10:
         return "NO DATA"
     if raw_level == "FAULT":
         return "FAULT"
@@ -273,11 +273,14 @@ def render_sensor_cards(latest: dict, history: dict) -> None:
         ("laser", "Laser Tilt Est.", vision.get("tilt_est_deg") if isinstance(vision, dict) else None, "°", None),
     ]
 
+    ok_flags = packet.get("ok") if isinstance(packet.get("ok"), dict) else {}
     cols = st.columns(3)
     for idx, (health_key, title, val, unit, hist_col) in enumerate(sensor_specs):
         status = str(health.get(health_key, "not_fitted"))
         dot_color = HEALTH_DOT_COLORS.get(status, "#c62828")
-        value_str = format_sensor_value(val, unit)
+        # Contract rule: ignore any sensor reading when its ok flag is False.
+        safe_val = None if ok_flags.get(health_key) is False else val
+        value_str = format_sensor_value(safe_val, unit)
 
         with cols[idx % 3]:
             st.markdown(
