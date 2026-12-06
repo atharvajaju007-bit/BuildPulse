@@ -1,0 +1,29 @@
+{
+  "operator": "Atharva",
+  "date": "2026-12-06",
+  "session_id": "183035_194953",
+  "mode": "serial:COM9",
+  "hardware_state": "bench_test",
+  "notes": "Guided step gas_test: Hold an UNLIT lighter briefly near MQ-2 in a well-ventilated area (NO flame or spark).",
+  "csv_file": "2026-12-06_183035_194953.csv",
+  "started_at": "2026-12-06T18:30:35",
+  "data_source": "real",
+  "sensors_missing": [
+    "mpu"
+  ],
+  "label_changes": [
+    {
+      "ts": 1796562035.196,
+      "label": "gas_test"
+    },
+    {
+      "ts": 1796562109.257,
+      "label": "gas_test_recovery"
+    }
+  ],
+  "aborted": false,
+  "ended_at": "2026-12-06T18:34:58",
+  "saved_rows": 105,
+  "skipped_lines": 0,
+  "last_label": "gas_test_recovery"
+}

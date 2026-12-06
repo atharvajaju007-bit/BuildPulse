@@ -1,0 +1,29 @@
+{
+  "operator": "Atharva",
+  "date": "2026-12-06",
+  "session_id": "175304_637847",
+  "mode": "serial:COM9",
+  "hardware_state": "bench_test",
+  "notes": "Guided step rain_wet: Spray the rain plate lightly with water, then remove moisture during recovery.",
+  "csv_file": "2026-12-06_175304_637847.csv",
+  "started_at": "2026-12-06T17:53:04",
+  "data_source": "real",
+  "sensors_missing": [
+    "mpu"
+  ],
+  "label_changes": [
+    {
+      "ts": 1796559784.639,
+      "label": "rain_wet"
+    },
+    {
+      "ts": 1796559852.023,
+      "label": "rain_wet_recovery"
+    }
+  ],
+  "aborted": false,
+  "ended_at": "2026-12-06T17:57:20",
+  "saved_rows": 102,
+  "skipped_lines": 0,
+  "last_label": "rain_wet_recovery"
+}
