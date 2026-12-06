@@ -327,8 +327,10 @@ def evaluate_risk(
         }, RiskState()
 
     core = evaluate_risk_core(node_id, ts_val, packet, vision, features, health_map, baseline, risk_cfg, rows=rows, now=now)
-    ovr_level, ovr_rules = evaluate_hard_overrides(core["level"], packet, health_map, baseline, risk_cfg)
-    final_level, next_state = apply_hysteresis(ovr_level, float(core["risk_index"]), prev_state, risk_cfg)
+    hyst_level, next_state = apply_hysteresis(core["level"], float(core["risk_index"]), prev_state, risk_cfg)
+    final_level, ovr_rules = evaluate_hard_overrides(hyst_level, packet, health_map, baseline, risk_cfg)
+    if LEVEL_ORDER[final_level] > LEVEL_ORDER[hyst_level]:
+        next_state = RiskState(level=final_level)
     core["level"] = final_level
     core["reason"] = None
     core["rules_fired"] = core["rules_fired"] + ovr_rules
@@ -347,7 +349,9 @@ class RiskPipeline:
         self.state = RiskState()
         self.recent_rows: deque[dict[str, Any]] = deque(maxlen=1000)
         self.latest_vision: dict[str, Any] | None = None
+        self.latest_packet: dict[str, Any] | None = None
         self.latest_result: dict[str, Any] | None = None
+        self._last_recorded_level: str | None = None
 
     def on_live_telemetry(
         self,
@@ -361,6 +365,7 @@ class RiskPipeline:
     ) -> dict[str, Any]:
         """Evaluate risk on a live packet (never buffered) and persist to risk_events."""
         now = float(self._clock())
+        self.latest_packet = packet
         row = dict(packet, recv_ts=now)
         self.recent_rows.append(row)
         feats = compute_features(list(self.recent_rows), baseline, self.risk_cfg.correlation.trend_window_s, now=now)
@@ -370,8 +375,31 @@ class RiskPipeline:
             rows=list(self.recent_rows), ml_output=ml_output, clock=self._clock,
         )
         self.latest_result = result
+        self._last_recorded_level = result["level"]
         self.storage.enqueue_risk_event(
             now, result["risk_index"], result["level"], result["confidence"],
             result["contributions"], result["rules_fired"], result.get("ml"),
+        )
+        return result
+
+    def check_no_data(self, validator, last_live_age_s: float | None) -> dict[str, Any] | None:
+        """Record a NO DATA risk event once when the node transitions offline or stale."""
+        is_stale = (
+            not validator.is_online()
+            or last_live_age_s is None
+            or last_live_age_s > self.risk_cfg.max_live_age_s
+        )
+        if not is_stale or self._last_recorded_level == "NO DATA":
+            return None
+        now = float(self._clock())
+        result, self.state = evaluate_risk(
+            self.node_id, self.latest_packet, self.latest_vision, {}, validator.current_health(),
+            None, self.risk_cfg, self.state, node_online=False, last_live_age_s=last_live_age_s,
+            clock=self._clock,
+        )
+        self.latest_result = result
+        self._last_recorded_level = "NO DATA"
+        self.storage.enqueue_risk_event(
+            now, None, "NO DATA", 0.0, [], [], None,
         )
         return result

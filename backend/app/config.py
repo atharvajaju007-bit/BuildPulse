@@ -109,6 +109,7 @@ class AppConfig:
     baseline_schema_path: Path
     telemetry_interval_s: float
     stale_intervals: int
+    stale_check_interval_s: float
     stuck_window_packets: int
     feature_windows_s: tuple[int, ...]
     expected_sensors: dict[str, bool]
@@ -187,6 +188,7 @@ def load_config(config_path: Path | None = None) -> AppConfig:
         baseline_schema_path=_resolve_path(repo_root, str(raw["validation"]["baseline_schema"])),
         telemetry_interval_s=float(t["telemetry_interval_s"]),
         stale_intervals=int(t["stale_intervals"]),
+        stale_check_interval_s=float(t.get("stale_check_interval_s", 1.0)),
         stuck_window_packets=int(t["stuck_window_packets"]),
         feature_windows_s=tuple(int(w) for w in raw.get("features", {}).get("windows_s", (30, 300, 1800))),
         expected_sensors={k: bool(v) for k, v in raw["expected_sensors"].items()},

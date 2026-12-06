@@ -51,6 +51,8 @@ class BuildPulseMqttClient:
         self._packets_rejected = 0
         self._last_packet_ts: float | None = None
         self._started = False
+        self._stop_watchdog = threading.Event()
+        self._watchdog_thread: threading.Thread | None = None
 
         self.client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=config.mqtt.client_id)
         self.client.reconnect_delay_set(
@@ -86,12 +88,19 @@ class BuildPulseMqttClient:
             return
         self.client.connect_async(self.config.mqtt.host, self.config.mqtt.port, self.config.mqtt.keepalive_s)
         self.client.loop_start()
+        self._stop_watchdog.clear()
+        self._watchdog_thread = threading.Thread(target=self._watchdog_loop, name="stale-watchdog", daemon=True)
+        self._watchdog_thread.start()
         self._started = True
         logger.info("MQTT client started for %s:%s", self.config.mqtt.host, self.config.mqtt.port)
 
     def stop(self) -> None:
         if not self._started:
             return
+        self._stop_watchdog.set()
+        if self._watchdog_thread is not None:
+            self._watchdog_thread.join(timeout=2.0)
+            self._watchdog_thread = None
         self.client.loop_stop()
         self.client.disconnect()
         with self._lock:
@@ -128,6 +137,17 @@ class BuildPulseMqttClient:
             self._connected = False
         logger.warning("MQTT disconnected: %s", reason_code)
 
+    def check_stale_transition(self) -> dict[str, Any] | None:
+        """Check whether telemetry went stale/offline and record NO DATA once."""
+        if self.risk_pipeline is None:
+            return None
+        age = self.health_snapshot()["last_packet_age_s"]
+        return self.risk_pipeline.check_no_data(self.validator, age)
+
+    def _watchdog_loop(self) -> None:
+        while not self._stop_watchdog.wait(timeout=self.config.stale_check_interval_s):
+            self.check_stale_transition()
+
     def _on_message(self, client: mqtt.Client, userdata: Any, msg: mqtt.MQTTMessage) -> None:
         payload_text = msg.payload.decode("utf-8", errors="replace")
         logger.info("MQTT [%s] %s", msg.topic, payload_text)
@@ -139,6 +159,8 @@ class BuildPulseMqttClient:
                 self._packets_rejected += 1
             if update_live_ts:
                 self._last_packet_ts = now
+        if msg.topic == self.status_topic:
+            self.check_stale_transition()
 
     def _dispatch_message(self, topic: str, payload: bytes, payload_text: str, now: float) -> tuple[bool, bool]:
         if topic == self.status_topic:
