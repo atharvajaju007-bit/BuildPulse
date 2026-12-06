@@ -21,11 +21,12 @@ Every recording session produced by `tools/logger.py` creates two files with mat
 - **Explicit Sensor Health (`ok_*`):** All seven flags (`ok_rain`, `ok_soil`, `ok_water`, `ok_mq2`, `ok_dht`, `ok_mpu`, `ok_piezo`) are required on every row by default. A non-null reading never implies `True`; missing health flags are rejected unless `--compat-legacy-ok` is passed (where missing health defaults to `False`).
 - **Nulls vs. `ok_*` flags:** Empty cells parse as `null` (`None`). When `ok_*` is `False`, readers must ignore the corresponding numeric values even if non-empty.
 - **Session Identifiers & Label Ranges:**
-  - `session_id` links packets and label intervals (`labels.session_id`), optionally overridden via `tools/import_csv.py --session-id`.
-  - Consecutive live rows sharing `(session_id, label)` form `[start_ts, end_ts]` spans in `labels`.
-  - Rows labelled `unlabeled` are stored in `telemetry` but **never** inserted into `labels` as ground truth, and break surrounding label spans.
+  - `session_id` is required and must be non-blank on every row in normal mode (blank/whitespace `session_id` rows are rejected; filename fallback applies only under explicit `--compat-legacy-ok`). CLI `--session-id` overrides are trimmed and validated non-empty.
+  - Consecutive steady-state live rows sharing `(session_id, label)` form `[start_ts, end_ts]` spans in `labels`.
+  - Meta/transient labels (`unlabeled`, `transition`, and `*_recovery`) are stored in `telemetry` for historical inspection, **excluded** from `labels` ground-truth intervals and ML training, and break surrounding label spans.
+  - Under `--strict`, conflicting label overlaps roll back the entire import; in normal mode, conflicts are reported explicitly in `label_conflicts` / `conflicting_label_overlaps` separately from invalid telemetry rows.
 - **Buffered rows (`buffered=True`):** Offline buffer replays arrive late with inaccurate receive times and active operator labels. Valid `buffered=True` packets are stored append-only in `telemetry` with `"buffered": true` in `raw_json`, **excluded** from `labels` intervals, and excluded from ML training and timing metrics.
-- **Duplicate Identity:** `tools/import_csv.py` deduplicates packets inside a `BEGIN IMMEDIATE` SQLite transaction using `(node_id, boot_count, seq, uptime_ms)` when `boot_count` is present, falling back deterministically to `(node_id, seq, uptime_ms, ts)` if `ts > 0` else `(node_id, seq, uptime_ms, recv_ts)`. Re-importing overlapping partial sessions coalesces overlapping same-label spans without creating duplicate or overlapping intervals.
+- **Duplicate Identity:** `tools/import_csv.py` streams CSVs in bounded memory and deduplicates inside a `BEGIN IMMEDIATE` SQLite transaction indexed on `(node_id, seq, uptime_ms)` using `(node_id, boot_count, seq, uptime_ms)` when `boot_count` is present, falling back deterministically to `(node_id, seq, uptime_ms, ts)` if `ts > 0` else `(node_id, seq, uptime_ms, recv_ts)`. Re-importing overlapping partial sessions coalesces overlapping same-label spans without creating duplicate or overlapping intervals.
 
 ## Required vs Optional Columns
 
@@ -73,6 +74,6 @@ Every recording session produced by `tools/logger.py` creates two files with mat
 
 ## Labels Used in P7 Sessions
 
-- `unlabeled`: Default starting label in `tools/logger.py`; stored in `telemetry` only and **excluded** from `labels` intervals.
-- `transition`: Frames captured while physically changing test state; excluded from calibration and training.
+- `unlabeled`: Default starting label in `tools/logger.py`; stored in `telemetry` only and **excluded** from `labels` ground-truth intervals and ML training.
+- `transition`: Frames captured while physically changing test state; stored in `telemetry` only and **excluded** from `labels` ground-truth intervals, calibration, and ML training.
 - Exact P7 calibration and session condition labels: `unlabeled`, `transition`, `healthy`, `rain_dry`, `rain_wet`, `soil_air`, `soil_dry`, `soil_moist`, `water_0`, `water_low`, `water_high`, `gas_clean`, `gas_test`, `tilt_0p5`, `tilt_1`, `tilt_2`, `tilt_5`, `tap_test`, `shake`, `wifi_off`, `load_switch`.

@@ -11,6 +11,7 @@ import subprocess
 import sys
 import threading
 import time
+import tracemalloc
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -18,9 +19,9 @@ import pytest
 
 from backend.app.config import load_config
 from backend.app.replay import row_to_packet
-from backend.app.storage import StorageManager
+from backend.app.storage import StorageManager, TransactionTimeoutError
 from simulator.simulator import apply_scenario, build_base_values, build_packet, load_config as load_sim_config
-from tools.import_csv import CsvImportError, import_csv_file
+from tools.import_csv import CsvImportError, import_csv_file, main as import_csv_main
 from tools.logger import SessionLogger
 
 SESSION_FORMAT_COLUMNS = [
@@ -420,10 +421,9 @@ def test_import_csv_logger_simulator_tilt2_and_doc_agreement_and_large_file(tmp_
         else:
             assert "telemetry +0 (dup=3)" in proc.stdout and "merged=0, dup=2" in proc.stdout
 
-    # 3. Large CSV streaming/transaction performance check (5,000 rows)
+    # 3. Large CSV bounded-memory streaming check (5,000 rows)
     large_csv = tmp_path / "large_5000.csv"
     large_db = tmp_path / "large_5000.db"
-    t0 = time.monotonic()
     with large_csv.open("w", encoding="utf-8", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=SESSION_FORMAT_COLUMNS)
         writer.writeheader()
@@ -431,9 +431,208 @@ def test_import_csv_logger_simulator_tilt2_and_doc_agreement_and_large_file(tmp_
             lbl = "healthy" if i < 4000 else "rain_wet"
             writer.writerow(_make_row(i, 1_796_432_000.0 + i * 0.5, lbl, ts=1_796_432_000 + i))
 
-    res_large = import_csv_file(large_csv, cfg, db_path=large_db)
-    elapsed = time.monotonic() - t0
+    tracemalloc.start()
+    try:
+        t0 = time.monotonic()
+        res_large = import_csv_file(large_csv, cfg, db_path=large_db)
+        elapsed = time.monotonic() - t0
+        _, peak_bytes = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
     assert res_large["inserted_telemetry"] == 5000
     assert res_large["persisted_telemetry_total"] == 5000
     assert res_large["inserted_labels"] == 2
     assert elapsed < 10.0, f"5,000-row import took too long: {elapsed:.2f}s"
+    assert peak_bytes < 8 * 1024 * 1024, f"Peak allocation too large for bounded streaming: {peak_bytes} bytes"
+
+
+def test_import_csv_session_id_validation_and_compat_fallback(tmp_path) -> None:
+    cfg = load_config()
+    csv_blank = tmp_path / "2026-12-06_fallback_name.csv"
+    _write_csv(
+        csv_blank,
+        [
+            _make_row(0, 1000.0, "healthy", session_id=""),
+            _make_row(1, 1002.5, "healthy", session_id="   \t  "),
+            _make_row(2, 1005.0, "healthy", session_id="valid_sess"),
+        ],
+    )
+
+    # Blank / whitespace-only CLI override rejected
+    with pytest.raises(CsvImportError, match="session_id override"):
+        import_csv_file(csv_blank, cfg, db_path=tmp_path / "s0.db", session_id="   ")
+
+    # Normal mode rejects blank and whitespace-only CSV session IDs
+    res_norm = import_csv_file(csv_blank, cfg, db_path=tmp_path / "s_norm.db", compat_legacy_ok=False)
+    assert res_norm["inserted_telemetry"] == 1
+    assert res_norm["error_counts"] == {"invalid_session_id": 2}
+
+    # Explicit compat mode allows filename fallback and trims CLI session_id override
+    res_compat = import_csv_file(csv_blank, cfg, db_path=tmp_path / "s_compat.db", compat_legacy_ok=True)
+    assert res_compat["inserted_telemetry"] == 3
+    st = StorageManager(tmp_path / "s_compat.db")
+    st.start()
+    try:
+        sess_ids = [r["session_id"] for r in st.query("SELECT session_id FROM labels ORDER BY start_ts")]
+        assert sess_ids == ["2026-12-06_fallback_name", "valid_sess"]
+    finally:
+        st.stop()
+
+    res_trim = import_csv_file(
+        csv_blank, cfg, db_path=tmp_path / "s_trim.db", session_id="  trimmed_sess  ", compat_legacy_ok=True
+    )
+    assert res_trim["inserted_telemetry"] == 3
+    st2 = StorageManager(tmp_path / "s_trim.db")
+    st2.start()
+    try:
+        assert [r["session_id"] for r in st2.query("SELECT session_id FROM labels")] == ["trimmed_sess"]
+    finally:
+        st2.stop()
+
+
+def test_import_csv_syntax_errors_malformed_quotes_and_cli_exit(tmp_path, capsys, monkeypatch) -> None:
+    cfg = load_config()
+    bad_quotes = tmp_path / "bad_quotes.csv"
+    # Malformed RFC-4180 quoting triggers csv.Error with strict=True
+    bad_quotes.write_text(",".join(SESSION_FORMAT_COLUMNS) + '\n1,"pillar1"unexpected,bad\n', encoding="utf-8")
+
+    with pytest.raises(CsvImportError) as exc_info:
+        import_csv_file(bad_quotes, cfg, db_path=tmp_path / "q1.db")
+    assert exc_info.value.error_type == "csv_syntax_error" and exc_info.value.line == 2
+
+    # Unclosed quote across EOF triggers csv_syntax_error cleanly with line number
+    unclosed = tmp_path / "unclosed.csv"
+    unclosed.write_text(",".join(SESSION_FORMAT_COLUMNS) + '\n1,"pillar1,unclosed\n', encoding="utf-8")
+    with pytest.raises(CsvImportError) as exc_unc:
+        import_csv_file(unclosed, cfg, db_path=tmp_path / "q2.db")
+    assert exc_unc.value.error_type == "csv_syntax_error" and exc_unc.value.line == 2
+
+    # CLI catches errors cleanly and returns non-zero status
+    monkeypatch.setattr(sys, "argv", ["import_csv.py", str(bad_quotes), "--db", str(tmp_path / "q1.db")])
+    rc = import_csv_main()
+    captured = capsys.readouterr()
+    assert rc == 1 and "[error]" in captured.err
+
+
+def test_storage_startup_failure_dead_writer_and_timeout_safety(tmp_path) -> None:
+    # 1. Startup failure propagates cleanly and does not mark StorageManager as started
+    bad_file_dir = tmp_path / "not_a_dir"
+    bad_file_dir.write_text("file blocking parent mkdir", encoding="utf-8")
+    bad_storage = StorageManager(bad_file_dir / "db.sqlite")
+    with pytest.raises(OSError):
+        bad_storage.start()
+    assert bad_storage.is_alive() is False
+
+    # Also test SQLite open error inside writer thread (path is an existing directory)
+    dir_as_db = tmp_path / "dir_as_db"
+    dir_as_db.mkdir()
+    bad_db_storage = StorageManager(dir_as_db)
+    with pytest.raises(sqlite3.Error):
+        bad_db_storage.start()
+    assert bad_db_storage.is_alive() is False
+
+    # 2. Dead writer thread detection blocks flush() and prevents queuing transactions
+    ok_db = tmp_path / "dead_writer.db"
+    dead_storage = StorageManager(ok_db)
+    dead_storage.start()
+    dead_storage._queue.put(None)  # cause writer thread to exit behind StorageManager's back
+    dead_storage._thread.join(timeout=2.0)  # type: ignore[union-attr]
+    assert dead_storage.is_alive() is False
+    assert dead_storage.flush() is False
+    with pytest.raises(RuntimeError, match="dead"):
+        dead_storage.run_transaction(lambda conn: None)
+
+    # 3. Transaction timeout before execution cancels safely and never commits late
+    tx_db = tmp_path / "timeout_safety.db"
+    st = StorageManager(tx_db)
+    st.start()
+    gate = threading.Event()
+    try:
+        def _blocker(conn: sqlite3.Connection) -> None:
+            gate.wait(timeout=2.0)
+
+        blocker_thread = threading.Thread(target=lambda: st.run_transaction(_blocker, timeout=5.0))
+        blocker_thread.start()
+        time.sleep(0.05)  # blocker is now actively inside writer loop
+
+        committed_marker: list[bool] = []
+        with pytest.raises(TransactionTimeoutError) as exc_info:
+            st.run_transaction(
+                lambda conn: (
+                    conn.execute("INSERT INTO labels (session_id, start_ts, end_ts, label, notes) VALUES ('t', 1, 2, 'healthy', '')"),
+                    committed_marker.append(True),
+                ),
+                timeout=0.05,
+            )
+        assert exc_info.value.outcome == "cancelled"
+        gate.set()
+        blocker_thread.join(timeout=2.0)
+        assert st.flush() is True
+        assert committed_marker == []
+        assert st.query("SELECT COUNT(*) FROM labels")[0][0] == 0
+
+        # 4. Transaction timeout during execution requests rollback (aborted) and commits zero rows
+        gate2 = threading.Event()
+        with pytest.raises(TransactionTimeoutError) as exc_exec:
+            def _slow_write(conn: sqlite3.Connection) -> None:
+                conn.execute("INSERT INTO labels (session_id, start_ts, end_ts, label, notes) VALUES ('t', 1, 2, 'healthy', '')")
+                gate2.wait(timeout=1.0)
+            st.run_transaction(_slow_write, timeout=0.05)
+        assert exc_exec.value.outcome == "aborted"
+        gate2.set()
+        assert st.flush() is True
+        assert st.query("SELECT COUNT(*) FROM labels")[0][0] == 0
+    finally:
+        gate.set()
+        st.stop()
+
+
+def test_import_csv_label_conflicts_strict_rollback_normal_reporting_and_ml_exclusions(tmp_path) -> None:
+    cfg = load_config()
+    db_path = tmp_path / "conflicts_ml.db"
+
+    csv_base = tmp_path / "base.csv"
+    rows_base = [
+        _make_row(0, 1000.0, "unlabeled"),
+        _make_row(1, 1002.5, "healthy"),
+        _make_row(2, 1005.0, "transition"),
+        _make_row(3, 1007.5, "healthy"),
+        _make_row(4, 1008.0, "rain_wet", buffered="True"),
+    ]
+    _write_csv(csv_base, rows_base)
+    res1 = import_csv_file(csv_base, cfg, db_path=db_path)
+    assert res1["inserted_telemetry"] == 5  # all valid telemetry kept for historical inspection
+    assert res1["excluded_unlabeled"] == 1
+    assert res1["excluded_transition"] == 1
+    assert res1["excluded_buffered"] == 1
+    assert res1["inserted_labels"] == 2  # rows 1 & 3 split by transition row 2 (buffered excluded)
+
+    st = StorageManager(db_path)
+    st.start()
+    try:
+        lbls = [(r["start_ts"], r["end_ts"], r["label"]) for r in st.query("SELECT start_ts, end_ts, label FROM labels ORDER BY start_ts")]
+        assert lbls == [(1002.5, 1002.5, "healthy"), (1007.5, 1007.5, "healthy")]
+    finally:
+        st.stop()
+
+    # Conflicting overlap CSV: new row 5 telemetry + conflicting label 'rain_wet' over [1002.5, 1003.5]
+    csv_conf = tmp_path / "conflict.csv"
+    _write_csv(csv_conf, [_make_row(5, 1002.5, "rain_wet")])
+
+    # strict=True rolls back ALL telemetry & label inserts on conflicting label overlap
+    with pytest.raises(CsvImportError) as exc_conf:
+        import_csv_file(csv_conf, cfg, db_path=db_path, strict=True)
+    assert exc_conf.value.error_type == "conflicting_label_overlap"
+    st_check = StorageManager(db_path)
+    st_check.start()
+    try:
+        assert st_check.query("SELECT COUNT(*) FROM telemetry")[0][0] == 5
+    finally:
+        st_check.stop()
+
+    # Normal mode keeps conflicting_label_overlaps separate from skipped_invalid (telemetry errors)
+    res_norm = import_csv_file(csv_conf, cfg, db_path=db_path, strict=False)
+    assert res_norm["skipped_invalid"] == 0
+    assert res_norm["conflicting_label_overlaps"] == 1
+    assert len(res_norm["label_conflicts"]) == 1
+    assert res_norm["label_conflicts"][0]["existing_label"] == "healthy"

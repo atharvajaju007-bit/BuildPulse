@@ -98,10 +98,20 @@ WHERE id = (
 """
 
 
+class TransactionTimeoutError(TimeoutError):
+    """Raised when a StorageManager transaction times out with an explicit outcome state."""
+
+    def __init__(self, message: str, *, outcome: str) -> None:
+        super().__init__(message)
+        self.outcome = outcome  # "cancelled" | "aborted" | "unknown"
+
+
 class _TxRequest:
     def __init__(self, fn: Callable[[sqlite3.Connection], Any]) -> None:
         self.fn = fn
         self.done = threading.Event()
+        self._lock = threading.Lock()
+        self.state: str = "pending"
         self.result: Any = None
         self.error: BaseException | None = None
 
@@ -115,19 +125,36 @@ class StorageManager:
         self._thread: threading.Thread | None = None
         self._ready = threading.Event()
         self._started = False
+        self._startup_error: BaseException | None = None
         self.writer_pragmas: dict[str, Any] = {}
         self.write_errors: int = 0
         self.last_write_error: str | None = None
 
-    def start(self) -> None:
+    def is_alive(self) -> bool:
+        """Return True iff the writer thread is started and alive."""
+        return bool(self._started and self._thread is not None and self._thread.is_alive())
+
+    def start(self, startup_timeout_s: float = 10.0) -> None:
         """Create database schema and start the single writer thread."""
         if self._started:
             return
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._ready.clear()
+        self._startup_error = None
         self._thread = threading.Thread(target=self._writer_loop, name="sqlite-writer", daemon=True)
         self._thread.start()
-        self._ready.wait(timeout=5.0)
+        if not self._ready.wait(timeout=startup_timeout_s):
+            self._started = False
+            raise TimeoutError(f"StorageManager writer thread failed to initialize within {startup_timeout_s}s")
+        if self._startup_error is not None:
+            self._thread.join(timeout=1.0)
+            self._thread = None
+            self._started = False
+            raise self._startup_error
+        if not self._thread.is_alive():
+            self._thread = None
+            self._started = False
+            raise RuntimeError("StorageManager writer thread exited unexpectedly during startup")
         self._started = True
 
     def stop(self) -> None:
@@ -140,9 +167,11 @@ class StorageManager:
         self._started = False
 
     def flush(self, timeout: float = 5.0) -> bool:
-        """Block until all currently queued writes have committed."""
+        """Block until all currently queued writes have committed; False on timeout or dead writer."""
         if not self._started:
             return True
+        if self._thread is None or not self._thread.is_alive():
+            return False
         done = threading.Event()
         self._queue.put(done)
         return done.wait(timeout=timeout)
@@ -275,10 +304,38 @@ class StorageManager:
         """Execute `fn(conn)` atomically inside BEGIN IMMEDIATE on the writer thread."""
         if not self._started:
             raise RuntimeError("StorageManager must be started before running transactions")
+        if self._thread is None or not self._thread.is_alive():
+            raise RuntimeError("StorageManager writer thread is dead")
         req = _TxRequest(fn)
         self._queue.put(req)
         if not req.done.wait(timeout=timeout):
-            raise TimeoutError(f"SQLite transaction timed out after {timeout}s")
+            with req._lock:
+                cur_state = req.state
+                if cur_state == "pending":
+                    req.state = "cancelled"
+                    raise TransactionTimeoutError(
+                        f"SQLite transaction timed out after {timeout}s (cancelled before execution)",
+                        outcome="cancelled",
+                    )
+                if cur_state == "running":
+                    req.state = "abort_requested"
+                    raise TransactionTimeoutError(
+                        f"SQLite transaction timed out during execution after {timeout}s (rollback requested)",
+                        outcome="aborted",
+                    )
+                if cur_state == "committing":
+                    raise TransactionTimeoutError(
+                        f"SQLite transaction timed out during commit after {timeout}s (outcome unknown)",
+                        outcome="unknown",
+                    )
+                if cur_state == "committed":
+                    return req.result
+                if req.error is not None:
+                    raise req.error
+                raise TransactionTimeoutError(
+                    f"SQLite transaction timed out after {timeout}s",
+                    outcome="unknown",
+                )
         if req.error is not None:
             raise req.error
         return req.result
@@ -294,28 +351,34 @@ class StorageManager:
             conn.close()
 
     def _writer_loop(self) -> None:
-        conn = sqlite3.connect(self.db_path, timeout=10.0)
+        conn: sqlite3.Connection | None = None
         try:
-            conn.execute("PRAGMA busy_timeout=5000;")
-            for attempt in range(25):
-                try:
-                    mode = str(conn.execute("PRAGMA journal_mode;").fetchone()[0]).lower()
-                    if mode != "wal":
-                        conn.execute("PRAGMA journal_mode=WAL;")
-                    conn.execute("PRAGMA synchronous=NORMAL;")
-                    self.writer_pragmas = {
-                        "journal_mode": conn.execute("PRAGMA journal_mode;").fetchone()[0],
-                        "synchronous": conn.execute("PRAGMA synchronous;").fetchone()[0],
-                    }
-                    conn.executescript(SCHEMA_SQL)
-                    conn.commit()
-                    break
-                except sqlite3.OperationalError as exc:
-                    if ("locked" in str(exc).lower() or "busy" in str(exc).lower()) and attempt < 24:
-                        time.sleep(0.02)
-                        continue
-                    raise
-            self._ready.set()
+            try:
+                conn = sqlite3.connect(self.db_path, timeout=10.0)
+                conn.execute("PRAGMA busy_timeout=5000;")
+                for attempt in range(25):
+                    try:
+                        mode = str(conn.execute("PRAGMA journal_mode;").fetchone()[0]).lower()
+                        if mode != "wal":
+                            conn.execute("PRAGMA journal_mode=WAL;")
+                        conn.execute("PRAGMA synchronous=NORMAL;")
+                        self.writer_pragmas = {
+                            "journal_mode": conn.execute("PRAGMA journal_mode;").fetchone()[0],
+                            "synchronous": conn.execute("PRAGMA synchronous;").fetchone()[0],
+                        }
+                        conn.executescript(SCHEMA_SQL)
+                        conn.commit()
+                        break
+                    except sqlite3.OperationalError as exc:
+                        if ("locked" in str(exc).lower() or "busy" in str(exc).lower()) and attempt < 24:
+                            time.sleep(0.02)
+                            continue
+                        raise
+            except BaseException as exc:  # noqa: BLE001
+                self._startup_error = exc
+                return
+            finally:
+                self._ready.set()
 
             while True:
                 item = self._queue.get()
@@ -326,10 +389,29 @@ class StorageManager:
                     item.set()
                     continue
                 if isinstance(item, _TxRequest):
+                    with item._lock:
+                        if item.state == "cancelled":
+                            item.done.set()
+                            continue
+                        item.state = "running"
                     try:
                         conn.execute("BEGIN IMMEDIATE;")
-                        item.result = item.fn(conn)
+                        result = item.fn(conn)
+                        should_commit = True
+                        with item._lock:
+                            if item.state == "abort_requested":
+                                should_commit = False
+                            else:
+                                item.state = "committing"
+                        if not should_commit:
+                            conn.rollback()
+                            with item._lock:
+                                item.state = "rolled_back"
+                            continue
                         conn.commit()
+                        item.result = result
+                        with item._lock:
+                            item.state = "committed"
                     except BaseException as exc:  # noqa: BLE001
                         try:
                             conn.rollback()
@@ -338,6 +420,8 @@ class StorageManager:
                         self.write_errors += 1
                         self.last_write_error = str(exc)
                         item.error = exc
+                        with item._lock:
+                            item.state = "rolled_back"
                     finally:
                         item.done.set()
                     continue
@@ -350,4 +434,5 @@ class StorageManager:
                     self.last_write_error = str(exc)
                     logger.error("SQLite write error: %s", exc)
         finally:
-            conn.close()
+            if conn is not None:
+                conn.close()
