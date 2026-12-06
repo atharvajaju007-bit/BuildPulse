@@ -23,8 +23,8 @@ python -m pip install -r requirements/pavan.txt
 # Validate all contract examples and schemas
 python contract/validate_examples.py
 
-# Run pytest suite
-python -m pytest
+# Run Pavan & session pytest suites (use backend/tests/ in the backend env)
+python -m pytest tests/
 
 # Run the Streamlit dashboard in MOCK mode (reads contract/api_examples/)
 python -m streamlit run dashboard/app.py
@@ -98,6 +98,6 @@ python -m vision.laser_tool --camera 0
 | `alerts/` | Telegram, Gmail STARTTLS, and optional Twilio SMS notifier (`notify.py`) with cooldown |
 | `vision/` | OpenCV HSV laser dot tracker (`laser_tool.py`) and scale calibrator (`calibrate.py`) |
 | `simulator/` | MQTT scenario generator (`simulator.py`, `scenarios.yaml`) and contract example replayer |
-| `tools/` | Live/offline schema validator (`check_schema.py`), CSV session logger (`logger.py`), `mosquitto.conf` |
-| `tests/` | Automated `pytest` checks for contract, session format, dashboard, alerts, vision, and simulator |
-| `docs/` | `decisions.md`, `lab_log.md`, `screenshots/`, and setup notes |
+| `tools/` | Live/offline schema validator (`check_schema.py`), CSV logger (`logger.py`), session check/runner/importer (`session_check.py`, `session_runner.py`, `import_csv.py`), `mosquitto.conf` |
+| `tests/` | Automated `pytest` checks for contract, session format & tools, dashboard, alerts, vision, and simulator |
+| `docs/` | `decisions.md`, `session_format.md`, `state_level_map.md`, `lab_log.md`, `screenshots/` (mock dashboard PNGs), and setup notes |
