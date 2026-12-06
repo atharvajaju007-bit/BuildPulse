@@ -341,11 +341,23 @@ def evaluate_risk(
 class RiskPipeline:
     """Thin stateful wrapper running evaluate_risk on live packets and storing risk_events."""
 
-    def __init__(self, storage, node_id: str, risk_cfg: RiskConfig, clock: Callable[[], float] = time.time) -> None:
+    def __init__(
+        self,
+        storage,
+        node_id: str,
+        risk_cfg: RiskConfig,
+        clock: Callable[[], float] = time.time,
+        on_result: Callable[[dict[str, Any]], None] | None = None,
+        feature_windows_s: tuple[int, ...] = (30, 300, 1800),
+        ml_advisor: Any = None,
+    ) -> None:
         self.storage = storage
         self.node_id = node_id
         self.risk_cfg = risk_cfg
         self._clock = clock
+        self.on_result = on_result
+        self.feature_windows_s = feature_windows_s
+        self.ml_advisor = ml_advisor
         self.state = RiskState()
         self.recent_rows: deque[dict[str, Any]] = deque(maxlen=1000)
         self.latest_vision: dict[str, Any] | None = None
@@ -410,6 +422,8 @@ class RiskPipeline:
             now, result["risk_index"], result["level"], result["confidence"],
             result["contributions"], result["rules_fired"], result.get("ml"),
         )
+        if self.on_result is not None:
+            self.on_result(result)
         return result
 
     def check_no_data(self, validator, last_live_age_s: float | None) -> dict[str, Any] | None:

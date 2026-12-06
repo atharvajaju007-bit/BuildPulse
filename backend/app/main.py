@@ -9,6 +9,7 @@ from typing import Any, Callable
 
 from fastapi import FastAPI, Header, HTTPException, Query
 
+from .alert_hook import AlertHook
 from .api_queries import (
     build_alerts_response,
     build_explain_response,
@@ -31,7 +32,17 @@ def create_app(
     """Create and configure the FastAPI application instance."""
     cfg = config or load_config()
     storage = StorageManager(cfg.db_path)
+    alert_hook = AlertHook(
+        storage,
+        clock=clock,
+        provider_timeout_s=cfg.alerts.provider_timeout_s,
+        shutdown_wait_s=cfg.alerts.shutdown_wait_s,
+        notify_on_recovery=cfg.alerts.notify_on_recovery,
+    )
     mqtt_client = BuildPulseMqttClient(cfg, clock=clock, storage=storage)
+    if mqtt_client.risk_pipeline is not None:
+        mqtt_client.risk_pipeline.on_result = alert_hook.on_risk_result
+        mqtt_client.risk_pipeline.feature_windows_s = cfg.feature_windows_s
     def _on_command_ack(cmd_payload: dict[str, Any], ack: dict[str, Any]) -> None:
         if cmd_payload.get("cmd") == "laser" and ack.get("ok") is True and mqtt_client.risk_pipeline is not None:
             mqtt_client.risk_pipeline.set_laser_enabled(bool(cmd_payload.get("value")))
@@ -53,12 +64,14 @@ def create_app(
         finally:
             if start_mqtt:
                 mqtt_client.stop()
+            alert_hook.close()
             storage.stop()
 
     fastapi_app = FastAPI(title="BuildPulse Backend", version="0.1.0", lifespan=lifespan)
     fastapi_app.state.config = cfg
     fastapi_app.state.mqtt_client = mqtt_client
     fastapi_app.state.storage = storage
+    fastapi_app.state.alert_hook = alert_hook
     fastapi_app.state.command_manager = command_manager
 
     def _load_stub(filename: str) -> dict[str, Any]:

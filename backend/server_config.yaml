@@ -39,6 +39,11 @@ timing:
 features:
   windows_s: [30, 300, 1800]
 
+alerts:
+  provider_timeout_s: 3.0
+  shutdown_wait_s: 1.0
+  notify_on_recovery: true
+
 expected_sensors: {rain: true, soil: true, water: true, mq2: true, dht: true, mpu: true, piezo: false}
 
 sensor_ranges:
